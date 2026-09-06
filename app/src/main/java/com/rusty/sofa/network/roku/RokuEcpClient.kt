@@ -30,6 +30,17 @@ class RokuEcpClient(private val ip: String, private val port: Int = 8060, privat
                 requestMethod = method
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
+                // Roku's embedded ECP server expects a declared (even if
+                // zero-length) body on POST - leaving doOutput unset means
+                // HttpURLConnection sends no Content-Length at all, which
+                // Roku's server can sit waiting on until the client times
+                // out, so every /keypress and /launch call looked like a
+                // dead connection even though the Roku never actually
+                // received/acted on the command.
+                if (method == "POST") {
+                    doOutput = true
+                    setFixedLengthStreamingMode(0)
+                }
             }
             val code = conn.responseCode
             if (code in 200..299) conn.inputStream.bufferedReader().readText() else null

@@ -4,10 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -77,12 +80,25 @@ fun AssignmentsTab(viewModel: SchoolViewModel, state: SchoolUiState) {
             }
         }
 
-        SofaCard(modifier = Modifier.width(280.dp)) {
+        SofaCard(modifier = Modifier.width(280.dp).fillMaxHeight()) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             Text("New assignment", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Dimens.gapSmall))
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(Dimens.gapSmall))
-            OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("Subject") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = subject,
+                onValueChange = { subject = it },
+                label = { Text("Subject") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(Dimens.gapSmall))
             Text("Due in $daysOut day(s)", style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -114,6 +130,7 @@ fun AssignmentsTab(viewModel: SchoolViewModel, state: SchoolUiState) {
                     }
                 },
             )
+            }
         }
     }
 }

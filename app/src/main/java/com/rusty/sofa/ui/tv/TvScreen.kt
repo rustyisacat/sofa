@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -35,7 +36,11 @@ fun TvScreen(viewModel: TvViewModel, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
             Text("TV Mode", style = MaterialTheme.typography.headlineMedium)
         }
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        // weight(1f), not fillMaxSize(): see the matching comment in
+        // SchoolScreen.kt - fillMaxSize() as a non-first Column child claims
+        // the whole Column's height instead of what's left under the header
+        // row, which overflows a 480px panel and clips content silently.
+        Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center) {
             when (state.screen) {
                 TvScreenState.LOADING, TvScreenState.DISCOVERING -> DiscoveringContent()
                 TvScreenState.NO_DEVICES -> NoDevicesContent(

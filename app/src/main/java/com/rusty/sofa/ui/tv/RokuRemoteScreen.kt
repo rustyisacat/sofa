@@ -105,16 +105,20 @@ fun RokuRemoteScreen(viewModel: TvViewModel, state: TvUiState, onChangeDevice: (
         }
 
         // Right: volume + movie controls
-        Column(modifier = Modifier.width(180.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        Column(
+            modifier = Modifier.width(180.dp).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
+        ) {
             SofaCard(modifier = Modifier.fillMaxWidth()) {
                 Text("Volume", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(Dimens.gapSmall))
-                RemoteButton(Icons.Filled.VolumeUp, "Volume up", modifier = Modifier.fillMaxWidth(), onClick = { viewModel.sendKey(RokuKeys.VOLUME_UP) })
-                Spacer(Modifier.height(Dimens.gapSmall))
-                RemoteButton(Icons.Filled.VolumeDown, "Volume down", modifier = Modifier.fillMaxWidth(), onClick = { viewModel.sendKey(RokuKeys.VOLUME_DOWN) })
-                Spacer(Modifier.height(Dimens.gapSmall))
-                RemoteButton(Icons.Filled.VolumeOff, "Mute", modifier = Modifier.fillMaxWidth(), onClick = { viewModel.sendKey(RokuKeys.VOLUME_MUTE) })
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                    RemoteButton(Icons.Filled.VolumeDown, "Volume down", size = 48.dp, onClick = { viewModel.sendKey(RokuKeys.VOLUME_DOWN) })
+                    RemoteButton(Icons.Filled.VolumeUp, "Volume up", size = 48.dp, onClick = { viewModel.sendKey(RokuKeys.VOLUME_UP) })
+                    RemoteButton(Icons.Filled.VolumeOff, "Mute", size = 48.dp, onClick = { viewModel.sendKey(RokuKeys.VOLUME_MUTE) })
+                }
             }
+            Spacer(Modifier.weight(1f))
             PillButton(
                 label = "Movie Mode",
                 modifier = Modifier.fillMaxWidth(),

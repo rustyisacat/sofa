@@ -1,11 +1,13 @@
 package com.rusty.sofa.ui.school
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.rusty.sofa.ui.components.SofaCard
 import com.rusty.sofa.ui.theme.Dimens
@@ -24,7 +26,13 @@ fun StatsTab(state: SchoolUiState) {
 @Composable
 private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
     SofaCard(modifier = modifier.fillMaxSize()) {
-        Text(value, style = MaterialTheme.typography.headlineLarge)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(value, style = MaterialTheme.typography.headlineLarge)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

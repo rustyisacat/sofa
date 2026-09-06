@@ -77,9 +77,12 @@ class RealRokuController(
     }
 
     override suspend fun sendKey(key: String): Boolean = withContext(Dispatchers.IO) {
-        val ok = client?.keypress(key) ?: false
-        if (!ok) _state.update { it.copy(connState = ConnState.OFFLINE) }
-        ok
+        // Connection status is driven solely by the periodic poll
+        // (refreshOnce), not by individual keypress results - flipping to
+        // OFFLINE on every single failed/slow keypress made the remote look
+        // like it was disconnecting and reconnecting on every button press,
+        // even when the Roku was reachable and the command still landed.
+        client?.keypress(key) ?: false
     }
 
     override suspend fun listChannels() = withContext(Dispatchers.IO) {

@@ -46,7 +46,14 @@ fun SchoolScreen(viewModel: SchoolViewModel, onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(Dimens.gapSmall))
-        Row(modifier = Modifier.fillMaxSize()) {
+        // weight(1f), not fillMaxSize(): as a later child of this Column,
+        // fillMaxSize() would claim the *entire* Column's height (matching
+        // its parent's constraint) rather than what's left after the header
+        // and tab-pill rows above it - the tab content would then measure
+        // itself assuming far more room than actually remains on a 480px
+        // panel, silently clipping whatever fell past the real screen edge
+        // (e.g. the last button in a tab's stack).
+        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
             when (tab) {
                 SchoolTab.OVERVIEW -> OverviewTab(viewModel, state)
                 SchoolTab.POMODORO -> PomodoroTab(viewModel, state)

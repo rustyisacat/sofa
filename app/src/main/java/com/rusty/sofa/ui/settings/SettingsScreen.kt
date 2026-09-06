@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,12 +56,25 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(Dimens.gapSmall))
-        when (tab) {
-            SettingsTab.GENERAL -> GeneralSettings(viewModel, state)
-            SettingsTab.SCHOOL -> SchoolSettings(viewModel, state)
-            SettingsTab.TV -> TvSettingsPane(viewModel, state)
-            SettingsTab.LAPTOP -> LaptopSettings(viewModel, state)
-            SettingsTab.AUTOMATION -> AutomationSettings(viewModel, state)
+        // Settings content can run taller than the 480px panel (several
+        // stacked cards per tab), so this scrolls rather than clipping -
+        // the tabs/back button above stay fixed and reachable. The scroll
+        // state is keyed on `tab` so switching tabs starts back at the top
+        // instead of carrying over wherever the previous tab was scrolled to.
+        val scrollState = key(tab) { rememberScrollState() }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+        ) {
+            when (tab) {
+                SettingsTab.GENERAL -> GeneralSettings(viewModel, state)
+                SettingsTab.SCHOOL -> SchoolSettings(viewModel, state)
+                SettingsTab.TV -> TvSettingsPane(viewModel, state)
+                SettingsTab.LAPTOP -> LaptopSettings(viewModel, state)
+                SettingsTab.AUTOMATION -> AutomationSettings(viewModel, state)
+            }
         }
     }
 }
@@ -266,14 +280,16 @@ private fun AutomationSettings(viewModel: SettingsViewModel, state: SettingsUiSt
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        LazyColumn {
-            items(state.automationRules, key = { it.id }) { rule ->
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggleAutomation(rule.id, it) })
-                    IconButton(onClick = { viewModel.deleteAutomation(rule.id) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete")
-                    }
+        // A plain Column, not LazyColumn: this pane already lives inside
+        // SettingsScreen's own vertical scroll, and a lazy list can't be
+        // nested inside another scrollable without a bounded height. Rule
+        // counts are small (user-authored), so no virtualization is needed.
+        state.automationRules.forEach { rule ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggleAutomation(rule.id, it) })
+                IconButton(onClick = { viewModel.deleteAutomation(rule.id) }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete")
                 }
             }
         }
