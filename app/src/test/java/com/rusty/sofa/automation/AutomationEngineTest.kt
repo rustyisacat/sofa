@@ -178,4 +178,34 @@ class AutomationEngineTest {
 
         assertEquals(1, musicController.playPauseCount)
     }
+
+    @Test
+    fun `suggested automation templates have unique ids and at least one action each`() {
+        val ids = SuggestedAutomations.TEMPLATES.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        SuggestedAutomations.TEMPLATES.forEach { assertTrue(it.actions.isNotEmpty()) }
+    }
+
+    @Test
+    fun `every suggested automation template runs without throwing`() = runTest {
+        val store = SofaDataStore(context(), java.util.UUID.randomUUID().toString())
+        val automationRepository = AutomationRepository(store)
+        val settingsRepository = SettingsRepository(store)
+        val engine = AutomationEngine(
+            scope = backgroundScope,
+            repository = automationRepository,
+            settingsRepository = settingsRepository,
+            timerManager = TimerManager(InMemoryTimerPersistence(), backgroundScope),
+            rokuController = FakeRokuController(),
+            laptopController = FakeLaptopController(),
+            smartHomeController = NoOpSmartHomeController(),
+            deviceController = DeviceController(context()),
+            musicController = FakeMusicController(),
+        )
+
+        SuggestedAutomations.TEMPLATES.forEach { template ->
+            engine.runManual(template)
+        }
+        advanceUntilIdle()
+    }
 }

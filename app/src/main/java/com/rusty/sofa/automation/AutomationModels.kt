@@ -1,5 +1,7 @@
 package com.rusty.sofa.automation
 
+import com.rusty.sofa.network.laptop.LaptopCommand
+import com.rusty.sofa.network.roku.RokuKeys
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -48,10 +50,12 @@ data class AutomationRule(
 /**
  * Ready-made rules a user can add with one tap in Settings > Automation,
  * since there's no rule-builder UI yet (rules are otherwise only
- * toggle/delete-able once they exist). Kept to actions with no ambiguous
- * side effects - e.g. no music-toggle tied to a mode change, since
- * MusicController.playPause() only *toggles* and could as easily start
- * playback as stop it depending on what was already happening.
+ * toggle/delete-able once they exist). Every action here sets an absolute
+ * state (a specific brightness level, a specific Roku key, a fixed message)
+ * rather than toggling - the one exception is "Toggle music when entering
+ * Coding Mode", which is labeled honestly as a toggle rather than implying
+ * guaranteed pause, since MusicController.playPause() only flips whatever
+ * state music was already in.
  */
 object SuggestedAutomations {
     val TEMPLATES: List<AutomationRule> = listOf(
@@ -72,6 +76,36 @@ object SuggestedAutomations {
             name = "Toggle music when entering Coding Mode",
             trigger = Trigger(TriggerType.ENTER_CODING_MODE),
             actions = listOf(Action(ActionType.MUSIC_CONTROL, stringParam = MusicControlCommand.PLAY_PAUSE)),
+        ),
+        AutomationRule(
+            id = "suggested_tv_mode_roku_home",
+            name = "Go to Roku Home when entering TV Mode",
+            trigger = Trigger(TriggerType.ENTER_TV_MODE),
+            actions = listOf(Action(ActionType.ROKU_COMMAND, stringParam = RokuKeys.HOME)),
+        ),
+        AutomationRule(
+            id = "suggested_tv_mode_dim_screen",
+            name = "Dim the screen for TV Mode",
+            trigger = Trigger(TriggerType.ENTER_TV_MODE),
+            actions = listOf(Action(ActionType.CHANGE_BRIGHTNESS, intParam = 30)),
+        ),
+        AutomationRule(
+            id = "suggested_school_mode_announce",
+            name = "Announce entering School Mode",
+            trigger = Trigger(TriggerType.ENTER_SCHOOL_MODE),
+            actions = listOf(Action(ActionType.DISPLAY_MESSAGE, stringParam = "Study time - let's get focused.")),
+        ),
+        AutomationRule(
+            id = "suggested_study_finished_lock_laptop",
+            name = "Lock the laptop when you finish studying",
+            trigger = Trigger(TriggerType.STUDY_FINISHED),
+            actions = listOf(Action(ActionType.LAPTOP_COMMAND, stringParam = LaptopCommand.LOCK.name)),
+        ),
+        AutomationRule(
+            id = "suggested_pomodoro_finished_laptop_message",
+            name = "Notify the laptop when a Pomodoro finishes",
+            trigger = Trigger(TriggerType.POMODORO_FINISHED),
+            actions = listOf(Action(ActionType.SEND_LAPTOP_MESSAGE, stringParam = "Pomodoro finished - take a break!")),
         ),
     )
 }
