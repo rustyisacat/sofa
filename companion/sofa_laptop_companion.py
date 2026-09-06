@@ -42,7 +42,7 @@ DEFAULT_PORT = 8765
 DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "open_terminal": ["kitty"],
     "open_editor": ["codium"],
-    "open_browser": ["google-chrome-stable"],
+    "open_browser": ["vivaldi-stable"],
     "open_files": ["dolphin"],
     # illogical-impulse's own lock screen is a quickshell overlay, not plain
     # hyprlock - this mirrors hypridle.conf's $lock_cmd exactly (trigger
