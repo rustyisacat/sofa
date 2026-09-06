@@ -1,5 +1,8 @@
 package com.rusty.sofa.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Laptop
@@ -39,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.rusty.sofa.data.model.ClockFormat
 import com.rusty.sofa.data.model.CodingLayoutMode
@@ -52,7 +57,9 @@ import com.rusty.sofa.ui.components.ScreenHeader
 import com.rusty.sofa.ui.components.SofaCard
 import com.rusty.sofa.ui.components.SofaDivider
 import com.rusty.sofa.ui.theme.Dimens
+import com.rusty.sofa.ui.theme.SofaColors
 import com.rusty.sofa.ui.theme.SofaThemeMode
+import kotlinx.coroutines.delay
 
 private enum class SettingsTab { GENERAL, SCHOOL, TV, CODING, LAPTOP, AUTOMATION }
 
@@ -110,7 +117,54 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        // WRITE_SETTINGS is granted/revoked from Android's own Settings
+        // screen, outside this app entirely - nothing calls back in when
+        // it changes, so poll while this tab is visible instead of trusting
+        // a value that could be stale the moment the user returns from
+        // granting it.
+        while (true) {
+            viewModel.refreshWriteSettingsStatus()
+            delay(2000)
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        if (!state.canWriteSystemSettings) {
+            SofaCard(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(
+                        Icons.Filled.BrightnessMedium,
+                        size = 28.dp,
+                        containerColor = SofaColors.current.warn,
+                        contentColor = SofaColors.current.onWarn,
+                    )
+                    Text(
+                        "Brightness control isn't enabled",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    )
+                }
+                Text(
+                    "Android hides this permission behind its own Settings screen and never prompts for it - without it, " +
+                        "the brightness slider, night mode, and any automation that dims the screen all silently do nothing.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(Dimens.gapSmall))
+                PillButton(
+                    label = "Enable",
+                    onClick = {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                            Uri.parse("package:${context.packageName}"),
+                        )
+                        context.startActivity(intent)
+                    },
+                )
+            }
+        }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
             Text("Theme", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))

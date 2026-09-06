@@ -22,6 +22,7 @@ import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.network.laptop.LaptopController
 import com.rusty.sofa.network.laptop.LaptopShortcut
 import com.rusty.sofa.network.roku.RokuController
+import com.rusty.sofa.system.DeviceController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,8 @@ data class SettingsUiState(
     val codingLayoutMessage: String? = null,
     val availableChannels: List<RokuChannel> = emptyList(),
     val availableLaptopShortcuts: List<LaptopShortcut> = emptyList(),
+    /** WRITE_SETTINGS is an appops-style grant Android never prompts for automatically - brightness/night-mode/automation dimming all silently no-op without it. */
+    val canWriteSystemSettings: Boolean = true,
 )
 
 class SettingsViewModel(
@@ -55,6 +58,7 @@ class SettingsViewModel(
     private val codingRepository: CodingRepository,
     private val laptopController: LaptopController,
     private val rokuController: RokuController,
+    private val deviceController: DeviceController,
 ) : ViewModel() {
 
     private val _laptopTestResult = MutableStateFlow<String?>(null)
@@ -70,6 +74,12 @@ class SettingsViewModel(
     // that GUI guessed, so "Add hotkey" doesn't have to hardcode "terminal"
     // for everything the way it used to.
     private val _availableLaptopShortcuts = MutableStateFlow<List<LaptopShortcut>>(emptyList())
+    // Refreshed on demand (see refreshWriteSettingsStatus) since Android
+    // grants this outside the app entirely (a system Settings screen) -
+    // nothing pushes a change notification, so General settings polls it
+    // while visible rather than trusting a stale value from when the
+    // screen first opened.
+    private val _canWriteSystemSettings = MutableStateFlow(deviceController.canWriteSettings())
 
     private data class GroupA(val settings: AppSettings, val pomodoro: PomodoroConfig, val reminders: ReminderSettings)
     private data class GroupB(val tv: TvSettings, val movie: MovieModeConfig, val laptop: LaptopConfig)
@@ -88,6 +98,7 @@ class SettingsViewModel(
         _codingLayoutMessage,
         _availableChannels,
         _availableLaptopShortcuts,
+        _canWriteSystemSettings,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val a = values[0] as GroupA
@@ -98,6 +109,7 @@ class SettingsViewModel(
         val layoutMessage = values[5] as String?
         val availableChannels = values[6] as List<RokuChannel>
         val availableLaptopShortcuts = values[7] as List<LaptopShortcut>
+        val canWriteSystemSettings = values[8] as Boolean
         SettingsUiState(
             settings = a.settings,
             pomodoroConfig = a.pomodoro,
@@ -113,8 +125,14 @@ class SettingsViewModel(
             codingLayoutMessage = layoutMessage,
             availableChannels = availableChannels,
             availableLaptopShortcuts = availableLaptopShortcuts,
+            canWriteSystemSettings = canWriteSystemSettings,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
+
+    /** Re-checks WRITE_SETTINGS - call while General settings is visible, since Android grants/revokes this from its own Settings screen with no callback into the app. */
+    fun refreshWriteSettingsStatus() {
+        _canWriteSystemSettings.value = deviceController.canWriteSettings()
+    }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { settingsRepository.updateSettings(transform) }
     fun updatePomodoro(config: PomodoroConfig) = viewModelScope.launch { schoolRepository.savePomodoroConfig(config) }
