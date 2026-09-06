@@ -335,18 +335,30 @@ private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState)
         SofaCard(modifier = Modifier.fillMaxWidth()) {
             Text("Coding Mode hotkeys", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "Each tile sends a named shortcut to the laptop companion daemon - it only ever runs commands from its own safelist.",
+                "Each tile sends a named shortcut to the laptop companion daemon - it only ever runs commands from its own safelist. " +
+                    "Drag positions and hide/show tiles directly in Coding Mode's Edit layout; use the switch here to bring a hidden one " +
+                    "back without opening the grid, or delete to remove a custom one for good.",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
-            state.codingShortcuts.forEach { shortcut ->
+            state.codingShortcuts.sortedWith(compareBy({ it.hidden }, { it.page }, { it.slot })).forEach { shortcut ->
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(codingIconFor(shortcut.icon), size = 30.dp)
+                    IconBadge(
+                        codingIconFor(shortcut.icon),
+                        size = 30.dp,
+                        containerColor = if (shortcut.hidden) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = if (shortcut.hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                     Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(shortcut.label, style = MaterialTheme.typography.bodyLarge)
                         Text(shortcut.shortcutKey, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Switch(
+                        checked = !shortcut.hidden,
+                        onCheckedChange = { visible -> viewModel.setCodingShortcutHidden(shortcut.id, !visible) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                    )
                     IconButton(onClick = { viewModel.deleteCodingShortcut(shortcut.id) }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

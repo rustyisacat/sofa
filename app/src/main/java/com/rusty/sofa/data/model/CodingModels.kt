@@ -3,13 +3,16 @@ package com.rusty.sofa.data.model
 import kotlinx.serialization.Serializable
 
 /**
- * A tile in Coding Mode's grid. [shortcutKey] must match a name in the
- * laptop companion daemon's own safelist (see
+ * A tile in Coding Mode's Stream-Deck-style grid. [shortcutKey] must match
+ * a name in the laptop companion daemon's own safelist (see
  * companion/sofa_laptop_companion.py's DEFAULT_SHORTCUTS dict) - Sofa never
  * sends arbitrary shell text, only a name the daemon already recognizes.
- * [category] is purely a display grouping - added after [id]/[label]/
- * [shortcutKey]/[icon] already existed, so it defaults for any shortcut
- * persisted before this field existed.
+ *
+ * [page]/[slot] place the tile in the fixed grid (see [CodingGrid]) -
+ * [slot] is 0-based within a page, row-major. [hidden] shortcuts stay in
+ * the saved list (so their placement/customization isn't lost) but don't
+ * render in the grid and don't occupy their slot - "hide" is meant to be
+ * reversible from Settings, unlike delete.
  */
 @Serializable
 data class CodingShortcut(
@@ -18,7 +21,35 @@ data class CodingShortcut(
     val shortcutKey: String,
     val icon: String = "terminal",
     val category: String = "Custom",
+    val page: Int = 0,
+    val slot: Int = 0,
+    val hidden: Boolean = false,
 )
+
+/** Stream Deck-style fixed grid dimensions Coding Mode renders. */
+object CodingGrid {
+    const val COLUMNS = 6
+    const val ROWS = 3
+    const val PAGE_SIZE = COLUMNS * ROWS
+    const val PAGE_COUNT = 3
+
+    /**
+     * First (page, slot) not occupied by any *visible* shortcut, scanning
+     * page-major then row-major - hidden shortcuts don't count as
+     * occupying their last position, so unhiding one always has to find a
+     * fresh empty slot via this rather than trusting its stored page/slot.
+     * Returns null if the whole grid ([PAGE_COUNT] x [PAGE_SIZE]) is full.
+     */
+    fun firstEmptySlot(visible: List<CodingShortcut>): Pair<Int, Int>? {
+        val occupied = visible.map { it.page to it.slot }.toSet()
+        for (page in 0 until PAGE_COUNT) {
+            for (slot in 0 until PAGE_SIZE) {
+                if (page to slot !in occupied) return page to slot
+            }
+        }
+        return null
+    }
+}
 
 /** Default hotkey grid, matched to the daemon's built-in shortcut set - editable in Settings > Coding. */
 object DefaultCodingShortcuts {
@@ -28,7 +59,10 @@ object DefaultCodingShortcuts {
     private const val WORKSPACES = "Workspaces"
     private const val MEDIA = "Media & Audio"
 
-    val LIST = listOf(
+    /** Display order for categories - only used by the "add hotkey" picker grouping, not the grid itself anymore. */
+    val CATEGORY_ORDER = listOf(APPS, SYSTEM, DEV, WORKSPACES, MEDIA, "Custom")
+
+    private val UNPLACED = listOf(
         CodingShortcut("terminal", "Terminal", "open_terminal", "terminal", APPS),
         CodingShortcut("editor", "Editor", "open_editor", "code", APPS),
         CodingShortcut("browser", "Browser", "open_browser", "web", APPS),
@@ -74,6 +108,8 @@ object DefaultCodingShortcuts {
         CodingShortcut("brightness_up", "Bright +", "brightness_up", "brightness_up", MEDIA),
     )
 
-    /** Display order for categories - LIST's own order already matches this, but user-added "Custom" ones sort last. */
-    val CATEGORY_ORDER = listOf(APPS, SYSTEM, DEV, WORKSPACES, MEDIA, "Custom")
+    /** [UNPLACED] laid into the grid row-major, in list order, starting at page 0 slot 0. */
+    val LIST: List<CodingShortcut> = UNPLACED.mapIndexed { index, shortcut ->
+        shortcut.copy(page = index / CodingGrid.PAGE_SIZE, slot = index % CodingGrid.PAGE_SIZE)
+    }
 }

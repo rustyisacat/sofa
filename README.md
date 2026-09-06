@@ -7,8 +7,11 @@ bedside dashboard rather than replacing them — launch it like any other app.
 Four areas, all reachable from Home: **School Mode** (Pomodoro, timers,
 assignments, tasks, notes, study stats), **TV Mode** (local-network Roku
 remote via ECP, multi-Roku discovery/selection, Movie Mode), **Coding Mode**
-(a grid of hotkeys that run named shortcuts on the paired laptop), plus a
-laptop companion link and a small automation engine tying it together.
+(a Stream Deck-style fixed 6x3 grid of hotkeys across 3 pages, running named
+shortcuts on the paired laptop — tap the pencil icon to rearrange tiles by
+tapping two to swap them, hide a tile with its ✕, or tap an empty slot to
+bring a hidden one back), plus a laptop companion link and a small
+automation engine tying it together.
 
 ## Build
 

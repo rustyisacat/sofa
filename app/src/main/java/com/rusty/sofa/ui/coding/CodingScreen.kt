@@ -3,23 +3,31 @@ package com.rusty.sofa.ui.coding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,16 +37,22 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rusty.sofa.data.model.CodingGrid
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.model.ConnState
-import com.rusty.sofa.data.model.DefaultCodingShortcuts
 import com.rusty.sofa.network.laptop.LaptopConnState
+import com.rusty.sofa.ui.components.EmptyState
 import com.rusty.sofa.ui.components.ScreenHeader
+import com.rusty.sofa.ui.components.SofaCard
 import com.rusty.sofa.ui.components.StatusRow
 import com.rusty.sofa.ui.components.rememberPressScale
 import com.rusty.sofa.ui.theme.Dimens
@@ -46,82 +60,235 @@ import com.rusty.sofa.ui.theme.Dimens
 @Composable
 fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings: () -> Unit) {
     val state by viewModel.uiState.collectAsState()
+    val edit by viewModel.editState.collectAsState()
     val lastRun by viewModel.lastRunMessage.collectAsState()
 
     LaunchedEffect(Unit) { viewModel.enterCodingMode() }
     DisposableEffect(Unit) { onDispose { viewModel.leaveCodingMode() } }
 
-    Column(modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding)) {
-        ScreenHeader(title = "Coding Mode", onBack = onBack) {
-            StatusRow(
-                label = if (state.connState == LaptopConnState.CONNECTED) "Laptop connected" else "Laptop offline",
-                state = when (state.connState) {
-                    LaptopConnState.CONNECTED -> ConnState.CONNECTED
-                    LaptopConnState.CONNECTING -> ConnState.CONNECTING
-                    LaptopConnState.OFFLINE -> ConnState.OFFLINE
-                },
-                modifier = Modifier.padding(end = Dimens.gapSmall),
-            )
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Edit shortcuts") }
-        }
-        lastRun?.let {
-            Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(4.dp))
+    val visible = state.shortcuts.filter { !it.hidden }
+    val hidden = state.shortcuts.filter { it.hidden }
+    val bySlot = visible.filter { it.page == edit.page }.associateBy { it.slot }
 
-        val grouped = state.shortcuts
-            .groupBy { it.category }
-            .toList()
-            .sortedBy { (category, _) -> DefaultCodingShortcuts.CATEGORY_ORDER.indexOf(category).let { if (it < 0) Int.MAX_VALUE else it } }
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(6),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
-            verticalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        ) {
-            grouped.forEach { (category, shortcuts) ->
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        category,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding)) {
+            ScreenHeader(title = "Coding Mode", onBack = onBack) {
+                StatusRow(
+                    label = if (state.connState == LaptopConnState.CONNECTED) "Laptop connected" else "Laptop offline",
+                    state = when (state.connState) {
+                        LaptopConnState.CONNECTED -> ConnState.CONNECTED
+                        LaptopConnState.CONNECTING -> ConnState.CONNECTING
+                        LaptopConnState.OFFLINE -> ConnState.OFFLINE
+                    },
+                    modifier = Modifier.padding(end = Dimens.gapSmall),
+                )
+                IconButton(onClick = { viewModel.toggleEditMode() }) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = "Edit layout",
+                        tint = if (edit.editMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                items(shortcuts, key = { it.id }) { shortcut ->
-                    ShortcutTile(shortcut, onClick = { viewModel.run(shortcut) })
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+            }
+            Text(
+                when {
+                    edit.editMode && edit.selectedId != null -> "Tap another tile to swap, or the same tile to cancel"
+                    edit.editMode -> "Tap a tile to move it, an empty slot to add one back, or the ✕ to hide"
+                    else -> lastRun.orEmpty()
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = 1,
+            )
+            Spacer(Modifier.height(4.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
+            ) {
+                for (row in 0 until CodingGrid.ROWS) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
+                    ) {
+                        for (col in 0 until CodingGrid.COLUMNS) {
+                            val slot = row * CodingGrid.COLUMNS + col
+                            val shortcut = bySlot[slot]
+                            GridTile(
+                                shortcut = shortcut,
+                                editMode = edit.editMode,
+                                selected = shortcut != null && shortcut.id == edit.selectedId,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                onTap = {
+                                    when {
+                                        shortcut == null && edit.editMode -> viewModel.onEditTapEmpty(edit.page, slot)
+                                        shortcut != null && edit.editMode -> viewModel.onEditTapFilled(shortcut)
+                                        shortcut != null -> viewModel.run(shortcut)
+                                    }
+                                },
+                                onHide = { shortcut?.let { viewModel.hide(it) } },
+                            )
+                        }
+                    }
                 }
             }
+
+            Spacer(Modifier.height(Dimens.gapSmall))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                IconButton(onClick = { viewModel.prevPage() }, enabled = edit.page > 0) {
+                    Icon(
+                        Icons.Filled.ChevronLeft,
+                        contentDescription = "Previous page",
+                        tint = if (edit.page > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = Dimens.gapMedium)) {
+                    repeat(CodingGrid.PAGE_COUNT) { p ->
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(
+                                    if (p == edit.page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    CircleShape,
+                                ),
+                        )
+                    }
+                }
+                IconButton(onClick = { viewModel.nextPage() }, enabled = edit.page < CodingGrid.PAGE_COUNT - 1) {
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = "Next page",
+                        tint = if (edit.page < CodingGrid.PAGE_COUNT - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (edit.pickerTarget != null) {
+            HiddenShortcutPicker(
+                hidden = hidden,
+                onPick = { viewModel.placeHiddenShortcut(it) },
+                onDismiss = { viewModel.closePicker() },
+            )
         }
     }
 }
 
 @Composable
-private fun ShortcutTile(shortcut: CodingShortcut, onClick: () -> Unit) {
+private fun GridTile(
+    shortcut: CodingShortcut?,
+    editMode: Boolean,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit,
+    onHide: () -> Unit,
+) {
     val (interactionSource, scale) = rememberPressScale(0.94f)
     val shape = RoundedCornerShape(Dimens.cardCorner)
+    val borderColor = when {
+        selected -> MaterialTheme.colorScheme.primary
+        editMode -> MaterialTheme.colorScheme.outline
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1.15f)
+        modifier = modifier
             .scale(scale)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer, shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .background(
+                if (shortcut != null) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
+                shape,
+            )
+            .border(if (selected) 2.dp else 1.dp, borderColor, shape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onTap),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(codingIconFor(shortcut.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.height(20.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(
-                shortcut.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        if (shortcut != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    codingIconFor(shortcut.icon),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    shortcut.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            if (editMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(3.dp)
+                        .size(18.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                        .clickable(onClick = onHide),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Hide",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        } else if (editMode) {
+            Icon(
+                Icons.Filled.Add,
+                contentDescription = "Add shortcut here",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alpha(0.6f),
             )
+        }
+    }
+}
+
+@Composable
+private fun HiddenShortcutPicker(hidden: List<CodingShortcut>, onPick: (CodingShortcut) -> Unit, onDismiss: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        SofaCard(
+            modifier = Modifier
+                .width(360.dp)
+                .fillMaxHeight(0.8f)
+                .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Add a hidden shortcut", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+            }
+            if (hidden.isEmpty()) {
+                EmptyState(Icons.Filled.VisibilityOff, "Nothing hidden", subtitle = "Hide a tile from the grid to bring it back here")
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(hidden, key = { it.id }) { shortcut ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { onPick(shortcut) }
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(codingIconFor(shortcut.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            Text(shortcut.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 10.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }

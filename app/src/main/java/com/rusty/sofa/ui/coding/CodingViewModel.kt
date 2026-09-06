@@ -2,22 +2,35 @@ package com.rusty.sofa.ui.coding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rusty.sofa.data.model.CodingGrid
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.repository.CodingRepository
 import com.rusty.sofa.network.laptop.LaptopConnState
 import com.rusty.sofa.network.laptop.LaptopController
 import com.rusty.sofa.network.laptop.LaptopStatus
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class CodingUiState(
     val shortcuts: List<CodingShortcut> = emptyList(),
     val connState: LaptopConnState = LaptopConnState.OFFLINE,
     val status: LaptopStatus? = null,
-    val lastRun: String? = null,
+)
+
+/** Session-only editor state - not persisted, resets each time Coding Mode is (re)entered. */
+data class CodingEditState(
+    val page: Int = 0,
+    val editMode: Boolean = false,
+    val selectedId: String? = null,
+    /** Non-null while the "place a hidden shortcut here" picker is open, holding its target slot. */
+    val pickerTarget: Pair<Int, Int>? = null,
 )
 
 class CodingViewModel(
@@ -33,7 +46,13 @@ class CodingViewModel(
         CodingUiState(shortcuts = shortcuts, connState = connState, status = status)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CodingUiState())
 
-    private var pollJob: kotlinx.coroutines.Job? = null
+    private val _editState = MutableStateFlow(CodingEditState())
+    val editState: StateFlow<CodingEditState> = _editState
+
+    private val _lastRun = MutableStateFlow<String?>(null)
+    val lastRunMessage: StateFlow<String?> = _lastRun
+
+    private var pollJob: Job? = null
 
     fun enterCodingMode() {
         viewModelScope.launch { laptopController.refreshStatus() }
@@ -41,7 +60,7 @@ class CodingViewModel(
         pollJob = viewModelScope.launch {
             while (true) {
                 laptopController.refreshStatus()
-                kotlinx.coroutines.delay(10_000)
+                delay(10_000)
             }
         }
     }
@@ -57,6 +76,55 @@ class CodingViewModel(
         }
     }
 
-    private val _lastRun = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val lastRunMessage: StateFlow<String?> = _lastRun
+    fun nextPage() {
+        _editState.update { it.copy(page = (it.page + 1).coerceAtMost(CodingGrid.PAGE_COUNT - 1), selectedId = null, pickerTarget = null) }
+    }
+
+    fun prevPage() {
+        _editState.update { it.copy(page = (it.page - 1).coerceAtLeast(0), selectedId = null, pickerTarget = null) }
+    }
+
+    fun toggleEditMode() {
+        _editState.update { CodingEditState(page = it.page, editMode = !it.editMode) }
+    }
+
+    /** Tap on a filled tile while editing: first tap selects it, a second tap on another tile swaps them, tapping itself again deselects. */
+    fun onEditTapFilled(shortcut: CodingShortcut) {
+        val current = _editState.value
+        val selectedId = current.selectedId
+        if (selectedId == null) {
+            _editState.update { it.copy(selectedId = shortcut.id, pickerTarget = null) }
+        } else if (selectedId == shortcut.id) {
+            _editState.update { it.copy(selectedId = null) }
+        } else {
+            viewModelScope.launch { codingRepository.swapPlacement(selectedId, shortcut.id) }
+            _editState.update { it.copy(selectedId = null) }
+        }
+    }
+
+    /** Tap on an empty slot while editing: if something's selected, move it here; otherwise open the "bring back a hidden shortcut" picker. */
+    fun onEditTapEmpty(page: Int, slot: Int) {
+        val selectedId = _editState.value.selectedId
+        if (selectedId != null) {
+            viewModelScope.launch { codingRepository.moveToEmptySlot(selectedId, page, slot) }
+            _editState.update { it.copy(selectedId = null) }
+        } else {
+            _editState.update { it.copy(pickerTarget = page to slot) }
+        }
+    }
+
+    fun closePicker() {
+        _editState.update { it.copy(pickerTarget = null) }
+    }
+
+    fun placeHiddenShortcut(shortcut: CodingShortcut) {
+        val target = _editState.value.pickerTarget ?: return
+        viewModelScope.launch { codingRepository.unhideInto(shortcut.id, target.first, target.second) }
+        _editState.update { it.copy(pickerTarget = null) }
+    }
+
+    fun hide(shortcut: CodingShortcut) {
+        viewModelScope.launch { codingRepository.setHidden(shortcut.id, true) }
+        _editState.update { if (it.selectedId == shortcut.id) it.copy(selectedId = null) else it }
+    }
 }

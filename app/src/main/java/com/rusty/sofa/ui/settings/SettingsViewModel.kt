@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.rusty.sofa.automation.AutomationRepository
 import com.rusty.sofa.automation.AutomationRule
 import com.rusty.sofa.data.model.AppSettings
+import com.rusty.sofa.data.model.CodingGrid
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.model.LaptopConfig
 import com.rusty.sofa.data.model.MovieModeConfig
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -111,9 +113,25 @@ class SettingsViewModel(
 
     fun addCodingShortcut(label: String, shortcutKey: String, icon: String) {
         viewModelScope.launch {
-            codingRepository.upsert(CodingShortcut(id = codingRepository.newId(), label = label, shortcutKey = shortcutKey, icon = icon))
+            val visible = codingRepository.shortcuts.first().filterNot { it.hidden }
+            val slot = CodingGrid.firstEmptySlot(visible)
+            codingRepository.upsert(
+                CodingShortcut(
+                    id = codingRepository.newId(),
+                    label = label,
+                    shortcutKey = shortcutKey,
+                    icon = icon,
+                    page = slot?.first ?: 0,
+                    slot = slot?.second ?: 0,
+                    // The grid is full: keep it hidden rather than silently
+                    // overwriting whatever else already occupies (0, 0) -
+                    // the user can free a slot and un-hide it from here.
+                    hidden = slot == null,
+                ),
+            )
         }
     }
+    fun setCodingShortcutHidden(id: String, hidden: Boolean) = viewModelScope.launch { codingRepository.setHidden(id, hidden) }
     fun deleteCodingShortcut(id: String) = viewModelScope.launch { codingRepository.delete(id) }
     fun resetCodingShortcuts() = viewModelScope.launch { codingRepository.resetToDefaults() }
 }
