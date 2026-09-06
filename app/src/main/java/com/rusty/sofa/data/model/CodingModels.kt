@@ -72,9 +72,11 @@ object DefaultCodingShortcuts {
     private const val DEV = "Dev"
     private const val WORKSPACES = "Workspaces"
     private const val MEDIA = "Media & Audio"
+    private const val SHELL_UI = "Shell UI"
+    private const val CAPTURE = "Capture"
 
     /** Display order for categories - only used by the "add hotkey" picker grouping, not the grid itself anymore. */
-    val CATEGORY_ORDER = listOf(APPS, SYSTEM, DEV, WORKSPACES, MEDIA, "Custom")
+    val CATEGORY_ORDER = listOf(APPS, SYSTEM, DEV, WORKSPACES, MEDIA, SHELL_UI, CAPTURE, "Custom")
 
     private val UNPLACED = listOf(
         CodingShortcut("terminal", "Terminal", "open_terminal", "terminal", APPS),
@@ -120,6 +122,21 @@ object DefaultCodingShortcuts {
         CodingShortcut("mic_mute", "Mic Mute", "mic_mute", "mic_off", MEDIA),
         CodingShortcut("brightness_down", "Bright -", "brightness_down", "brightness_down", MEDIA),
         CodingShortcut("brightness_up", "Bright +", "brightness_up", "brightness_up", MEDIA),
+
+        CodingShortcut("overview", "Overview", "overview_toggle", "overview", SHELL_UI),
+        CodingShortcut("sidebar_left", "Left Sidebar", "sidebar_left_toggle", "sidebar", SHELL_UI),
+        CodingShortcut("sidebar_right", "Right Sidebar", "sidebar_right_toggle", "sidebar", SHELL_UI),
+        CodingShortcut("cheatsheet", "Cheatsheet", "cheatsheet_toggle", "cheatsheet", SHELL_UI),
+        CodingShortcut("osk", "Keyboard", "osk_toggle", "keyboard", SHELL_UI),
+        CodingShortcut("bar", "Bar", "bar_toggle", "bar", SHELL_UI),
+        CodingShortcut("wallpaper", "Wallpaper", "wallpaper_selector", "wallpaper", SHELL_UI),
+        CodingShortcut("dark_light", "Dark/Light", "toggle_dark_light", "dark_light", SHELL_UI),
+        CodingShortcut("overlay", "Overlay", "widget_overlay", "overlay", SHELL_UI),
+
+        CodingShortcut("ocr", "OCR", "region_ocr", "ocr", CAPTURE),
+        CodingShortcut("lens", "Lens", "google_lens", "lens", CAPTURE),
+        CodingShortcut("translate", "Translate", "screen_translate", "translate", CAPTURE),
+        CodingShortcut("color_picker", "Color Picker", "color_picker", "color_picker", CAPTURE),
     )
 
     /** [UNPLACED] laid into the default (DENSE) grid row-major, in list order, starting at page 0 slot 0. */

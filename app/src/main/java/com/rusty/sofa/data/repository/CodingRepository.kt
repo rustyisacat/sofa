@@ -3,6 +3,7 @@ package com.rusty.sofa.data.repository
 import com.rusty.sofa.data.model.CodingLayoutMode
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.model.DefaultCodingShortcuts
+import com.rusty.sofa.data.model.firstEmptySlot
 import com.rusty.sofa.data.store.SofaDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -95,6 +96,35 @@ class CodingRepository(private val store: SofaDataStore) {
 
     suspend fun resetToDefaults() {
         save(DefaultCodingShortcuts.LIST)
+    }
+
+    /**
+     * Adds any [DefaultCodingShortcuts.LIST] entry whose id isn't already
+     * saved - a shipped update that adds new built-in shortcuts otherwise
+     * has no effect once a device has any saved list at all, since
+     * [shortcuts] only falls back to the defaults when that list is
+     * literally empty. Placed into the first empty slot under [layout] like
+     * a normal "add hotkey", hidden if the grid is already full. Call once
+     * on cold start (see SofaApp) - a no-op once nothing new is missing.
+     */
+    suspend fun mergeNewDefaults(layout: CodingLayoutMode) {
+        val list = currentList()
+        val existingIds = list.map { it.id }.toSet()
+        val missing = DefaultCodingShortcuts.LIST.filterNot { it.id in existingIds }
+        if (missing.isEmpty()) return
+
+        var visible = list.filter { !it.hidden }
+        val placed = missing.map { shortcut ->
+            val slot = layout.firstEmptySlot(visible)
+            val placedShortcut = shortcut.copy(
+                page = slot?.first ?: shortcut.page,
+                slot = slot?.second ?: shortcut.slot,
+                hidden = slot == null,
+            )
+            if (slot != null) visible = visible + placedShortcut
+            placedShortcut
+        }
+        save(list + placed)
     }
 
     fun newId(): String = java.util.UUID.randomUUID().toString()

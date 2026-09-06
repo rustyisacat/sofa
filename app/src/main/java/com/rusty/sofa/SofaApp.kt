@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.os.Build
 import com.rusty.sofa.automation.AutomationEngine
 import com.rusty.sofa.automation.AutomationRepository
+import com.rusty.sofa.data.model.CodingLayoutMode
 import com.rusty.sofa.data.repository.CodingRepository
 import com.rusty.sofa.data.repository.RokuRepository
 import com.rusty.sofa.data.repository.SchoolRepository
@@ -111,6 +112,13 @@ class SofaApp : Application() {
             if (config.host.isNotBlank()) {
                 laptopController.configure(config.host, config.port, config.pairingToken)
             }
+        }
+        appScope.launch {
+            // A shipped update that adds new built-in Coding Mode shortcuts
+            // otherwise has no effect on a device that already saved any
+            // list at all - fold in whatever's new (see mergeNewDefaults).
+            val layout = CodingLayoutMode.fromName(settingsRepository.settings.first().codingLayoutMode)
+            codingRepository.mergeNewDefaults(layout)
         }
         createNotificationChannels()
         automationEngine.start()

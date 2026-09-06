@@ -121,6 +121,27 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
         "pkill -INT -f 'wf-recorder' || "
         "(mkdir -p \"$HOME/Videos\" && wf-recorder -f \"$HOME/Videos/sofa-$(date +%Y%m%d-%H%M%S).mp4\" &)",
     ],
+    # ii quickshell UI toggles - all real IPC globals from keybinds.lua
+    # (SUPER+Tab, SUPER+A, SUPER+N, SUPER+Slash, SUPER+K, SUPER+J,
+    # CTRL+SUPER+T, CTRL+SUPER+SHIFT+D, SUPER+G respectively). No
+    # standalone-binary fallback exists for these - they're quickshell-only,
+    # unlike lock/search/session which have a bare-tool fallback.
+    "overview_toggle": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:overviewWorkspacesToggle")'],
+    "sidebar_left_toggle": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:sidebarLeftToggle")'],
+    "sidebar_right_toggle": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:sidebarRightToggle")'],
+    "cheatsheet_toggle": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:cheatsheetToggle")'],
+    "osk_toggle": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:oskToggle")'],
+    "bar_toggle": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:barToggle")'],
+    "wallpaper_selector": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:wallpaperSelectorToggle")'],
+    "toggle_dark_light": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:toggleLightDark")'],
+    "widget_overlay": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:overlayToggle")'],
+    # Capture/utility tools - same quickshell globals as SUPER+SHIFT+X/A/T
+    # in keybinds.lua (region OCR, Google Lens search, screen translate).
+    "region_ocr": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:regionOcr")'],
+    "google_lens": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:regionSearch")'],
+    "screen_translate": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:screenTranslate")'],
+    # Not a quickshell toggle - hyprpicker is its own standalone tool (SUPER+SHIFT+C).
+    "color_picker": ["hyprpicker", "-a"],
 }
 
 # Values substituted into DEFAULT_SHORTCUTS' git/build/test commands above,
