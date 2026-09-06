@@ -1,0 +1,53 @@
+package com.rusty.sofa.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.rusty.sofa.SofaApp
+import com.rusty.sofa.ui.home.HomeViewModel
+import com.rusty.sofa.ui.school.SchoolViewModel
+import com.rusty.sofa.ui.settings.SettingsViewModel
+import com.rusty.sofa.ui.tv.TvViewModel
+
+class SofaViewModelFactory(private val app: SofaApp) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        return when (modelClass) {
+            HomeViewModel::class.java -> HomeViewModel(
+                settingsRepository = app.settingsRepository,
+                schoolRepository = app.schoolRepository,
+                rokuRepository = app.rokuRepository,
+                deviceController = app.deviceController,
+                networkStatusMonitor = app.networkStatusMonitor,
+                timerManager = app.timerManager,
+                weatherProvider = app.weatherProvider,
+                musicController = app.musicController,
+                automationEngine = app.automationEngine,
+            ) as T
+            SchoolViewModel::class.java -> SchoolViewModel(
+                schoolRepository = app.schoolRepository,
+                timerManager = app.timerManager,
+                laptopController = app.laptopController,
+                automationEngine = app.automationEngine,
+                deviceController = app.deviceController,
+            ) as T
+            TvViewModel::class.java -> TvViewModel(
+                rokuRepository = app.rokuRepository,
+                rokuController = app.rokuController,
+                rokuDiscoveryService = app.rokuDiscoveryService,
+                settingsRepository = app.settingsRepository,
+                timerManager = app.timerManager,
+                deviceController = app.deviceController,
+                smartHomeController = app.smartHomeController,
+            ) as T
+            SettingsViewModel::class.java -> SettingsViewModel(
+                settingsRepository = app.settingsRepository,
+                schoolRepository = app.schoolRepository,
+                rokuRepository = app.rokuRepository,
+                automationRepository = app.automationRepository,
+                laptopController = app.laptopController,
+            ) as T
+            else -> throw IllegalArgumentException("Unknown ViewModel: $modelClass")
+        }
+    }
+}

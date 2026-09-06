@@ -1,0 +1,100 @@
+package com.rusty.sofa.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.rusty.sofa.automation.AutomationRepository
+import com.rusty.sofa.automation.AutomationRule
+import com.rusty.sofa.data.model.AppSettings
+import com.rusty.sofa.data.model.LaptopConfig
+import com.rusty.sofa.data.model.MovieModeConfig
+import com.rusty.sofa.data.model.PomodoroConfig
+import com.rusty.sofa.data.model.ReminderSettings
+import com.rusty.sofa.data.model.RokuDevice
+import com.rusty.sofa.data.model.TvSettings
+import com.rusty.sofa.data.repository.RokuRepository
+import com.rusty.sofa.data.repository.SchoolRepository
+import com.rusty.sofa.data.repository.SettingsRepository
+import com.rusty.sofa.network.laptop.LaptopController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class SettingsUiState(
+    val settings: AppSettings = AppSettings(),
+    val pomodoroConfig: PomodoroConfig = PomodoroConfig(),
+    val reminderSettings: ReminderSettings = ReminderSettings(),
+    val tvSettings: TvSettings = TvSettings(),
+    val movieModeConfig: MovieModeConfig = MovieModeConfig(),
+    val laptopConfig: LaptopConfig = LaptopConfig(),
+    val rokuDevices: List<RokuDevice> = emptyList(),
+    val activeRokuId: String = "",
+    val automationRules: List<AutomationRule> = emptyList(),
+    val laptopTestResult: String? = null,
+)
+
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val schoolRepository: SchoolRepository,
+    private val rokuRepository: RokuRepository,
+    private val automationRepository: AutomationRepository,
+    private val laptopController: LaptopController,
+) : ViewModel() {
+
+    private val _laptopTestResult = MutableStateFlow<String?>(null)
+
+    private data class GroupA(val settings: AppSettings, val pomodoro: PomodoroConfig, val reminders: ReminderSettings)
+    private data class GroupB(val tv: TvSettings, val movie: MovieModeConfig, val laptop: LaptopConfig)
+    private data class GroupC(val devices: List<RokuDevice>, val activeId: String, val rules: List<AutomationRule>)
+
+    private val groupA = combine(settingsRepository.settings, schoolRepository.pomodoroConfig, settingsRepository.reminderSettings, ::GroupA)
+    private val groupB = combine(settingsRepository.tvSettings, settingsRepository.movieModeConfig, settingsRepository.laptopConfig, ::GroupB)
+    private val groupC = combine(rokuRepository.knownDevices, rokuRepository.activeDeviceId, automationRepository.rules, ::GroupC)
+
+    val uiState: StateFlow<SettingsUiState> = combine(groupA, groupB, groupC, _laptopTestResult) { a, b, c, testResult ->
+        SettingsUiState(
+            settings = a.settings,
+            pomodoroConfig = a.pomodoro,
+            reminderSettings = a.reminders,
+            tvSettings = b.tv,
+            movieModeConfig = b.movie,
+            laptopConfig = b.laptop,
+            rokuDevices = c.devices,
+            activeRokuId = c.activeId,
+            automationRules = c.rules,
+            laptopTestResult = testResult,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { settingsRepository.updateSettings(transform) }
+    fun updatePomodoro(config: PomodoroConfig) = viewModelScope.launch { schoolRepository.savePomodoroConfig(config) }
+    fun updateReminders(transform: (ReminderSettings) -> ReminderSettings) =
+        viewModelScope.launch { settingsRepository.updateReminderSettings(transform) }
+    fun updateTvSettings(transform: (TvSettings) -> TvSettings) = viewModelScope.launch { settingsRepository.updateTvSettings(transform) }
+    fun updateMovieMode(transform: (MovieModeConfig) -> MovieModeConfig) =
+        viewModelScope.launch { settingsRepository.updateMovieModeConfig(transform) }
+
+    fun updateLaptopConfig(host: String, port: Int, token: String) {
+        viewModelScope.launch {
+            settingsRepository.updateLaptopConfig { it.copy(host = host, port = port, pairingToken = token) }
+            laptopController.configure(host, port, token)
+        }
+    }
+
+    fun testLaptopConnection() {
+        viewModelScope.launch {
+            val ok = laptopController.testConnection()
+            _laptopTestResult.value = if (ok) "Connected" else "Could not reach laptop"
+            settingsRepository.updateLaptopConfig { it.copy(paired = ok) }
+        }
+    }
+
+    fun renameRoku(id: String, nickname: String) = viewModelScope.launch { rokuRepository.rename(id, nickname) }
+    fun forgetRoku(id: String) = viewModelScope.launch { rokuRepository.forget(id) }
+    fun setActiveRoku(id: String) = viewModelScope.launch { rokuRepository.setActive(id) }
+
+    fun toggleAutomation(id: String, enabled: Boolean) = viewModelScope.launch { automationRepository.setEnabled(id, enabled) }
+    fun deleteAutomation(id: String) = viewModelScope.launch { automationRepository.delete(id) }
+}

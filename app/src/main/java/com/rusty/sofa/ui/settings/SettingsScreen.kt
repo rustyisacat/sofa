@@ -1,0 +1,302 @@
+package com.rusty.sofa.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.rusty.sofa.data.model.ClockFormat
+import com.rusty.sofa.data.model.SofaMode
+import com.rusty.sofa.data.model.TempUnit
+import com.rusty.sofa.ui.components.PillButton
+import com.rusty.sofa.ui.components.SofaCard
+import com.rusty.sofa.ui.theme.Dimens
+import com.rusty.sofa.ui.theme.SofaThemeMode
+
+private enum class SettingsTab { GENERAL, SCHOOL, TV, LAPTOP, AUTOMATION }
+
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+    var tab by remember { mutableStateOf(SettingsTab.GENERAL) }
+    val state by viewModel.uiState.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+            Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        }
+        Spacer(Modifier.height(Dimens.gapSmall))
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+            SettingsTab.entries.forEach {
+                PillButton(label = it.name.lowercase().replaceFirstChar { c -> c.uppercase() }, selected = tab == it, onClick = { tab = it })
+            }
+        }
+        Spacer(Modifier.height(Dimens.gapSmall))
+        when (tab) {
+            SettingsTab.GENERAL -> GeneralSettings(viewModel, state)
+            SettingsTab.SCHOOL -> SchoolSettings(viewModel, state)
+            SettingsTab.TV -> TvSettingsPane(viewModel, state)
+            SettingsTab.LAPTOP -> LaptopSettings(viewModel, state)
+            SettingsTab.AUTOMATION -> AutomationSettings(viewModel, state)
+        }
+    }
+}
+
+@Composable
+private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Theme", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                SofaThemeMode.entries.forEach { mode ->
+                    PillButton(
+                        label = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                        selected = state.settings.themeMode == mode.name,
+                        onClick = { viewModel.updateSettings { it.copy(themeMode = mode.name) } },
+                    )
+                }
+            }
+        }
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Default mode on launch", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                SofaMode.entries.forEach { mode ->
+                    PillButton(
+                        label = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                        selected = state.settings.defaultMode == mode.name,
+                        onClick = { viewModel.updateSettings { it.copy(defaultMode = mode.name) } },
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+            SofaCard(modifier = Modifier.weight(1f)) {
+                Text("Clock format", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                    ClockFormat.entries.forEach { fmt ->
+                        PillButton(
+                            label = if (fmt == ClockFormat.H24) "24h" else "12h",
+                            selected = state.settings.clockFormat == fmt.name,
+                            onClick = { viewModel.updateSettings { it.copy(clockFormat = fmt.name) } },
+                        )
+                    }
+                }
+            }
+            SofaCard(modifier = Modifier.weight(1f)) {
+                Text("Temperature", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                    TempUnit.entries.forEach { unit ->
+                        PillButton(
+                            label = unit.name,
+                            selected = state.settings.tempUnit == unit.name,
+                            onClick = { viewModel.updateSettings { it.copy(tempUnit = unit.name) } },
+                        )
+                    }
+                }
+            }
+        }
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Weather location", style = MaterialTheme.typography.titleMedium)
+            var lat by remember { mutableStateOf(state.settings.weatherLat?.toString() ?: "") }
+            var lon by remember { mutableStateOf(state.settings.weatherLon?.toString() ?: "") }
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text("Latitude") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text("Longitude") }, modifier = Modifier.weight(1f))
+                PillButton(
+                    label = "Save",
+                    onClick = {
+                        val la = lat.toDoubleOrNull()
+                        val lo = lon.toDoubleOrNull()
+                        if (la != null && lo != null) viewModel.updateSettings { it.copy(weatherLat = la, weatherLon = lo) }
+                    },
+                )
+            }
+        }
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Inactivity timeout (dim/sleep screen)", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                listOf(30, 60, 120, 300).forEach { seconds ->
+                    PillButton(
+                        label = "${seconds}s",
+                        selected = state.settings.inactivityTimeoutSeconds == seconds,
+                        onClick = { viewModel.updateSettings { it.copy(inactivityTimeoutSeconds = seconds) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SchoolSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Pomodoro durations (minutes)", style = MaterialTheme.typography.titleMedium)
+            LabeledStepper("Study", state.pomodoroConfig.studyMinutes) {
+                viewModel.updatePomodoro(state.pomodoroConfig.copy(studyMinutes = it))
+            }
+            LabeledStepper("Short break", state.pomodoroConfig.shortBreakMinutes) {
+                viewModel.updatePomodoro(state.pomodoroConfig.copy(shortBreakMinutes = it))
+            }
+            LabeledStepper("Long break", state.pomodoroConfig.longBreakMinutes) {
+                viewModel.updatePomodoro(state.pomodoroConfig.copy(longBreakMinutes = it))
+            }
+            LabeledStepper("Sessions before long break", state.pomodoroConfig.sessionsBeforeLongBreak) {
+                viewModel.updatePomodoro(state.pomodoroConfig.copy(sessionsBeforeLongBreak = it))
+            }
+        }
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Reminders", style = MaterialTheme.typography.titleMedium)
+            ReminderToggleRow("Study breaks", state.reminderSettings.studyBreaksEnabled) {
+                viewModel.updateReminders { r -> r.copy(studyBreaksEnabled = it) }
+            }
+            ReminderToggleRow("Assignments due", state.reminderSettings.assignmentsEnabled) {
+                viewModel.updateReminders { r -> r.copy(assignmentsEnabled = it) }
+            }
+            ReminderToggleRow("Stretch breaks", state.reminderSettings.stretchEnabled) {
+                viewModel.updateReminders { r -> r.copy(stretchEnabled = it) }
+            }
+            ReminderToggleRow("Water reminders", state.reminderSettings.waterEnabled) {
+                viewModel.updateReminders { r -> r.copy(waterEnabled = it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvSettingsPane(viewModel: SettingsViewModel, state: SettingsUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Known Roku devices", style = MaterialTheme.typography.titleMedium)
+            state.rokuDevices.forEach { device ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(device.displayName, style = MaterialTheme.typography.bodyLarge)
+                        Text(device.ip, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (state.activeRokuId == device.id) {
+                        Text("Active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        PillButton(label = "Use", onClick = { viewModel.setActiveRoku(device.id) })
+                    }
+                    IconButton(onClick = { viewModel.forgetRoku(device.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Forget")
+                    }
+                }
+            }
+            if (state.rokuDevices.isEmpty()) {
+                Text("No devices yet — discover from TV Mode.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Movie Mode", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Uses the active Roku above, launches a saved app, and sets volume/brightness.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LabeledStepper("Volume", state.movieModeConfig.volume, step = 10, max = 100) {
+                viewModel.updateMovieMode { m -> m.copy(volume = it) }
+            }
+            LabeledStepper("Brightness", state.movieModeConfig.brightness, step = 10, max = 100) {
+                viewModel.updateMovieMode { m -> m.copy(brightness = it) }
+            }
+            LabeledStepper("Watch timer (minutes, 0 = off)", state.movieModeConfig.watchTimerMinutes, step = 15, max = 180) {
+                viewModel.updateMovieMode { m -> m.copy(watchTimerMinutes = it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LaptopSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
+    var host by remember { mutableStateOf(state.laptopConfig.host) }
+    var port by remember { mutableStateOf(state.laptopConfig.port.toString()) }
+    var token by remember { mutableStateOf(state.laptopConfig.pairingToken) }
+
+    SofaCard(modifier = Modifier.fillMaxWidth()) {
+        Text("Laptop companion", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Run companion/sofa_laptop_companion.py on the laptop, then enter its host/port/token here.",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host / IP") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = port, onValueChange = { port = it }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Pairing token") }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+            PillButton(label = "Save", onClick = { viewModel.updateLaptopConfig(host, port.toIntOrNull() ?: 8765, token) })
+            PillButton(label = "Test connection", onClick = { viewModel.testLaptopConnection() })
+        }
+        state.laptopTestResult?.let {
+            Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun AutomationSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
+    SofaCard(modifier = Modifier.fillMaxWidth()) {
+        Text("Automation rules", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Rules are created via a config import for now; toggle or remove them here.",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LazyColumn {
+            items(state.automationRules, key = { it.id }) { rule ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggleAutomation(rule.id, it) })
+                    IconButton(onClick = { viewModel.deleteAutomation(rule.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                    }
+                }
+            }
+        }
+        if (state.automationRules.isEmpty()) {
+            Text("No rules configured.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun LabeledStepper(label: String, value: Int, step: Int = 1, max: Int = 60, onChange: (Int) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        PillButton(label = "-", onClick = { onChange((value - step).coerceAtLeast(0)) })
+        Text("$value", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp))
+        PillButton(label = "+", onClick = { onChange((value + step).coerceAtMost(max)) })
+    }
+}
+
+@Composable
+private fun ReminderToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

@@ -1,0 +1,68 @@
+package com.rusty.sofa.data.model
+
+import kotlinx.serialization.Serializable
+
+enum class SofaMode { HOME, SCHOOL, TV }
+
+enum class ThemeMode { DARK, LIGHT, NIGHT }
+
+enum class ClockFormat { H24, H12 }
+
+enum class TempUnit { F, C }
+
+@Serializable
+data class AppSettings(
+    val themeMode: String = ThemeMode.DARK.name,
+    val defaultMode: String = SofaMode.HOME.name,
+    val clockFormat: String = ClockFormat.H12.name,
+    val tempUnit: String = TempUnit.F.name,
+    val notificationsEnabled: Boolean = true,
+    val inactivityTimeoutSeconds: Int = 120,
+    val autoDimEnabled: Boolean = true,
+    val nightModeStartMinute: Int = 22 * 60,
+    val nightModeEndMinute: Int = 7 * 60,
+    val weatherLat: Double? = null,
+    val weatherLon: Double? = null,
+    val weatherLocationLabel: String = "",
+)
+
+@Serializable
+data class LaptopConfig(
+    val host: String = "",
+    val port: Int = 8765,
+    val pairingToken: String = "",
+    val paired: Boolean = false,
+)
+
+@Serializable
+data class WatchTimerConfig(
+    val lastPresetMinutes: Int = 30,
+)
+
+@Serializable
+data class TvSettings(
+    val defaultVolume: Int = 50,
+    val seekSecondsPerTap: Int = 10,
+    val defaultStreamingChannelId: String = "",
+    val watchTimerDefaultMinutes: Int = 30,
+)
+
+@Serializable
+data class MovieModeConfig(
+    val rokuDeviceId: String = "",
+    val channelId: String = "",
+    val volume: Int = 50,
+    val brightness: Int = 30,
+    val watchTimerMinutes: Int = 0,
+)
+
+@Serializable
+data class ReminderSettings(
+    val studyBreaksEnabled: Boolean = true,
+    val assignmentsEnabled: Boolean = true,
+    val stretchEnabled: Boolean = false,
+    val stretchIntervalMinutes: Int = 45,
+    val waterEnabled: Boolean = false,
+    val waterIntervalMinutes: Int = 60,
+    val customEnabled: Boolean = true,
+)

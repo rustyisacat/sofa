@@ -1,0 +1,130 @@
+package com.rusty.sofa.ui.tv
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.rusty.sofa.data.model.ConnState
+import com.rusty.sofa.network.roku.RokuKeys
+import com.rusty.sofa.timer.TimerRunState
+import com.rusty.sofa.ui.components.PillButton
+import com.rusty.sofa.ui.components.RemoteButton
+import com.rusty.sofa.ui.components.SofaCard
+import com.rusty.sofa.ui.components.StatusRow
+import com.rusty.sofa.ui.theme.Dimens
+
+@Composable
+fun RokuRemoteScreen(viewModel: TvViewModel, state: TvUiState, onChangeDevice: () -> Unit) {
+    LaunchedEffect(Unit) { viewModel.loadChannels() }
+
+    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        // Left: status + apps + movie mode
+        Column(modifier = Modifier.width(230.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+            SofaCard(modifier = Modifier.fillMaxWidth()) {
+                Text(state.rokuState.device?.displayName ?: "No device", style = MaterialTheme.typography.titleMedium)
+                StatusRow(
+                    label = state.rokuState.connState.name.lowercase().replaceFirstChar { it.uppercase() },
+                    state = state.rokuState.connState,
+                )
+                state.rokuState.activeAppName?.let {
+                    Text("Now: $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(Dimens.gapSmall))
+                PillButton(label = "Change Roku", onClick = onChangeDevice)
+            }
+            SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                Text("Apps", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(Dimens.gapSmall))
+                state.channels.take(6).forEach { channel ->
+                    PillButton(
+                        label = channel.name,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { viewModel.launchChannel(channel.id) },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            if (state.timer.runState == TimerRunState.RUNNING && state.timer.kind == com.rusty.sofa.timer.TimerKind.WATCH) {
+                SofaCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Watch timer active", style = MaterialTheme.typography.labelMedium)
+                    PillButton(label = "Cancel timer", onClick = { viewModel.cancelWatchTimer() })
+                }
+            }
+        }
+
+        // Center: remote
+        Column(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            RemoteButton(Icons.Filled.KeyboardArrowUp, "Up", onClick = { viewModel.sendKey(RokuKeys.UP) })
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+                RemoteButton(Icons.Filled.KeyboardArrowLeft, "Left", onClick = { viewModel.sendKey(RokuKeys.LEFT) })
+                RemoteButton(Icons.Filled.RadioButtonChecked, "OK", onClick = { viewModel.sendKey(RokuKeys.SELECT) })
+                RemoteButton(Icons.Filled.KeyboardArrowRight, "Right", onClick = { viewModel.sendKey(RokuKeys.RIGHT) })
+            }
+            RemoteButton(Icons.Filled.KeyboardArrowDown, "Down", onClick = { viewModel.sendKey(RokuKeys.DOWN) })
+            Spacer(Modifier.height(Dimens.gapMedium))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapLarge)) {
+                PillButton(label = "HOME", onClick = { viewModel.sendKey(RokuKeys.HOME) })
+                PillButton(label = "BACK", onClick = { viewModel.sendKey(RokuKeys.BACK) })
+            }
+            Spacer(Modifier.height(Dimens.gapMedium))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+                RemoteButton(Icons.Filled.FastRewind, "Rewind", onClick = { viewModel.sendKey(RokuKeys.REWIND) })
+                RemoteButton(Icons.Filled.PlayArrow, "Play/Pause", onClick = { viewModel.sendKey(RokuKeys.PLAY) })
+                RemoteButton(Icons.Filled.FastForward, "Fast forward", onClick = { viewModel.sendKey(RokuKeys.FAST_FORWARD) })
+            }
+        }
+
+        // Right: volume + movie controls
+        Column(modifier = Modifier.width(180.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+            SofaCard(modifier = Modifier.fillMaxWidth()) {
+                Text("Volume", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(Dimens.gapSmall))
+                RemoteButton(Icons.Filled.VolumeUp, "Volume up", modifier = Modifier.fillMaxWidth(), onClick = { viewModel.sendKey(RokuKeys.VOLUME_UP) })
+                Spacer(Modifier.height(Dimens.gapSmall))
+                RemoteButton(Icons.Filled.VolumeDown, "Volume down", modifier = Modifier.fillMaxWidth(), onClick = { viewModel.sendKey(RokuKeys.VOLUME_DOWN) })
+                Spacer(Modifier.height(Dimens.gapSmall))
+                RemoteButton(Icons.Filled.VolumeOff, "Mute", modifier = Modifier.fillMaxWidth(), onClick = { viewModel.sendKey(RokuKeys.VOLUME_MUTE) })
+            }
+            PillButton(
+                label = "Movie Mode",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { viewModel.movieMode() },
+            )
+            PillButton(
+                label = "I'm Done Watching",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { viewModel.doneWatching() },
+            )
+        }
+    }
+}
