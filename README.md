@@ -4,10 +4,11 @@ Sofa is an Android control-panel app built for a jailbroken Amazon Echo Show 5
 (960x480 landscape touchscreen). It runs alongside Fully Kiosk Browser / a
 bedside dashboard rather than replacing them — launch it like any other app.
 
-Three areas, all reachable from Home: **School Mode** (Pomodoro, timers,
+Four areas, all reachable from Home: **School Mode** (Pomodoro, timers,
 assignments, tasks, notes, study stats), **TV Mode** (local-network Roku
-remote via ECP, multi-Roku discovery/selection, Movie Mode), plus a laptop
-companion link and a small automation engine tying it together.
+remote via ECP, multi-Roku discovery/selection, Movie Mode), **Coding Mode**
+(a grid of hotkeys that run named shortcuts on the paired laptop), plus a
+laptop companion link and a small automation engine tying it together.
 
 ## Build
 
@@ -74,6 +75,54 @@ Settings > Laptop, then "Test connection". Commands run through whatever the
 desktop already has (`loginctl`, `systemctl`, `pactl`, `playerctl`,
 `notify-send`) and degrade to a clear error rather than crashing if a tool
 isn't installed.
+
+To keep it running across reboots, install it as a systemd user service:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/sofa-laptop-companion.service <<'EOF'
+[Unit]
+Description=Sofa laptop companion (Echo Show control link)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /path/to/sofa/companion/sofa_laptop_companion.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now sofa-laptop-companion.service
+```
+
+If a firewall (ufw, firewalld, ...) is active on the laptop, open the port:
+`sudo ufw allow 8765/tcp comment 'Sofa laptop companion'` — otherwise
+Sofa's requests will silently time out even though `curl localhost:8765`
+works fine locally.
+
+### Coding Mode hotkeys
+
+Coding Mode's tiles never send raw shell text — each one sends a *name*
+(`open_terminal`, `screenshot`, `git_pull`, `workspace_1`, ...) and the
+daemon looks it up in its own server-side safelist. The defaults live in
+`DEFAULT_SHORTCUTS` in `sofa_laptop_companion.py`; override or add to them
+without touching the script by editing
+`~/.config/sofa-laptop-companion/shortcuts.json` (created on first run):
+
+```json
+{
+  "shortcuts": { "deploy": ["kitty", "-e", "sh", "-c", "cd ~/Projects/myapp && ./deploy.sh"] },
+  "labels": { "deploy": "Deploy" },
+  "env": { "SOFA_PROJECT_DIR": "/home/you/Projects/myapp", "SOFA_BUILD_CMD": "./gradlew build" }
+}
+```
+
+`SOFA_PROJECT_DIR`/`SOFA_BUILD_CMD`/`SOFA_TEST_CMD` feed the built-in
+`git_status`/`git_pull`/`run_build`/`run_test` shortcuts. Add the matching
+tile in Sofa's Settings > Coding (label + the shortcut name above) so it
+shows up in the Coding Mode grid.
 
 ## Known limitations (by design, not oversight)
 

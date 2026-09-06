@@ -68,6 +68,7 @@ class AutomationEngine(
         when (mode) {
             SofaMode.SCHOOL -> fire(TriggerType.ENTER_SCHOOL_MODE)
             SofaMode.TV -> fire(TriggerType.ENTER_TV_MODE)
+            SofaMode.CODING -> fire(TriggerType.ENTER_CODING_MODE)
             else -> {}
         }
     }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -21,8 +22,10 @@ interface LaptopController {
     val lastKnownStatus: StateFlow<LaptopStatus?>
     fun configure(host: String, port: Int, token: String)
     suspend fun send(request: LaptopCommandRequest): Boolean
+    suspend fun runShortcut(key: String): Boolean
     suspend fun refreshStatus(): LaptopStatus?
     suspend fun testConnection(): Boolean
+    suspend fun listShortcuts(): List<LaptopShortcut>
 }
 
 class RealLaptopController : LaptopController {
@@ -101,6 +104,13 @@ class RealLaptopController : LaptopController {
     }
 
     override suspend fun testConnection(): Boolean = refreshStatus() != null
+
+    override suspend fun runShortcut(key: String): Boolean = send(LaptopCommandRequest(LaptopCommand.RUN_SHORTCUT, stringArg = key))
+
+    override suspend fun listShortcuts(): List<LaptopShortcut> = withContext(Dispatchers.IO) {
+        val raw = httpGet("/shortcuts") ?: return@withContext emptyList()
+        runCatching { json.decodeFromString(ListSerializer(LaptopShortcut.serializer()), raw) }.getOrDefault(emptyList())
+    }
 }
 
 class FakeLaptopController : LaptopController {
@@ -125,4 +135,13 @@ class FakeLaptopController : LaptopController {
     }
 
     override suspend fun testConnection() = online
+
+    val ranShortcuts = mutableListOf<String>()
+    override suspend fun runShortcut(key: String): Boolean {
+        ranShortcuts.add(key)
+        return send(LaptopCommandRequest(LaptopCommand.RUN_SHORTCUT, stringArg = key))
+    }
+
+    var shortcuts: List<LaptopShortcut> = emptyList()
+    override suspend fun listShortcuts(): List<LaptopShortcut> = shortcuts
 }

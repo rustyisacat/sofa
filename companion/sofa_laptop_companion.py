@@ -29,7 +29,39 @@ from pathlib import Path
 
 CONFIG_DIR = Path.home() / ".config" / "sofa-laptop-companion"
 TOKEN_FILE = CONFIG_DIR / "token"
+SHORTCUTS_FILE = CONFIG_DIR / "shortcuts.json"
 DEFAULT_PORT = 8765
+
+# Coding Mode's hotkeys all resolve through RUN_SHORTCUT by *name* - Sofa
+# never sends raw shell text over the network. This is the server-side
+# safelist: each entry is an argv list (no shell=True, so no injection risk
+# even if a name maps to something with user-supplied-looking text) run via
+# subprocess.Popen for fire-and-forget GUI launches. Editable at
+# ~/.config/sofa-laptop-companion/shortcuts.json without touching this file -
+# see load_shortcuts() below for the on-disk format.
+DEFAULT_SHORTCUTS: dict[str, list[str]] = {
+    "open_terminal": ["kitty"],
+    "open_editor": ["codium"],
+    "open_browser": ["google-chrome-stable"],
+    "open_files": ["dolphin"],
+    "lock": ["hyprlock"],
+    "screenshot": ["hyprshot", "-m", "output"],
+    "git_status": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && git status; read -p 'Press enter to close'"],
+    "git_pull": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && git pull; read -p 'Press enter to close'"],
+    "run_build": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && ${SOFA_BUILD_CMD:-echo 'set SOFA_BUILD_CMD in shortcuts.json'}; read -p 'Press enter to close'"],
+    "run_test": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && ${SOFA_TEST_CMD:-echo 'set SOFA_TEST_CMD in shortcuts.json'}; read -p 'Press enter to close'"],
+    "workspace_1": ["hyprctl", "dispatch", "workspace", "1"],
+    "workspace_2": ["hyprctl", "dispatch", "workspace", "2"],
+    "workspace_3": ["hyprctl", "dispatch", "workspace", "3"],
+}
+
+# Values substituted into DEFAULT_SHORTCUTS' git/build/test commands above,
+# themselves editable via shortcuts.json's "env" object.
+DEFAULT_SHORTCUT_ENV = {
+    "SOFA_PROJECT_DIR": str(Path.home() / "Projects"),
+    "SOFA_BUILD_CMD": "",
+    "SOFA_TEST_CMD": "",
+}
 
 
 def run(cmd: list[str]) -> tuple[bool, str]:
@@ -72,6 +104,48 @@ def get_media() -> dict:
     }
 
 
+def load_shortcuts() -> tuple[dict[str, list[str]], dict[str, str], dict[str, str]]:
+    """Returns (shortcuts, env, labels), creating a starter shortcuts.json on first run."""
+    if not SHORTCUTS_FILE.exists():
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        starter = {
+            "shortcuts": DEFAULT_SHORTCUTS,
+            "env": DEFAULT_SHORTCUT_ENV,
+            "labels": {k: k.replace("_", " ").title() for k in DEFAULT_SHORTCUTS},
+        }
+        SHORTCUTS_FILE.write_text(json.dumps(starter, indent=2))
+        return DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENV, starter["labels"]
+    try:
+        data = json.loads(SHORTCUTS_FILE.read_text())
+    except json.JSONDecodeError:
+        return DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENV, {k: k for k in DEFAULT_SHORTCUTS}
+    shortcuts = {**DEFAULT_SHORTCUTS, **data.get("shortcuts", {})}
+    env = {**DEFAULT_SHORTCUT_ENV, **data.get("env", {})}
+    labels = data.get("labels", {})
+    labels = {**{k: k.replace("_", " ").title() for k in shortcuts}, **labels}
+    return shortcuts, env, labels
+
+
+def run_shortcut(key: str, shortcuts: dict[str, list[str]], env_overrides: dict[str, str]) -> tuple[bool, str]:
+    argv = shortcuts.get(key)
+    if argv is None:
+        return False, f"unknown shortcut: {key}"
+    import os
+
+    env = {**os.environ, **env_overrides}
+    try:
+        # sh -c entries carry their own inner shell for the git/build/test
+        # one-liners above; everything else launches directly. Either way
+        # this is argv-based (no shell=True on the outer call), so a
+        # shortcut *name* from the network can't inject extra commands.
+        subprocess.Popen(argv, env=env)
+        return True, f"ran {key}"
+    except FileNotFoundError as exc:
+        return False, f"{exc.filename or argv[0]} not installed"
+    except Exception as exc:  # noqa: BLE001 - report, don't crash the daemon
+        return False, str(exc)
+
+
 def handle_command(command: str, int_arg: int, string_arg: str) -> tuple[bool, str]:
     if command == "LOCK":
         return run(["loginctl", "lock-session"])
@@ -105,6 +179,9 @@ def handle_command(command: str, int_arg: int, string_arg: str) -> tuple[bool, s
         return True, f"launched {string_arg}"
     if command == "DISPLAY_MESSAGE":
         return run(["notify-send", "Sofa", string_arg])
+    if command == "RUN_SHORTCUT":
+        shortcuts, env, _ = load_shortcuts()
+        return run_shortcut(string_arg, shortcuts, env)
     return False, f"unknown command: {command}"
 
 
@@ -134,19 +211,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path != "/status":
-            self._send_json(404, {"error": "not found"})
-            return
         if not self._authorized():
             self._send_json(401, {"error": "unauthorized"})
             return
-        self._send_json(200, {
-            "online": True,
-            "volumePercent": get_volume_percent(),
-            "muted": is_muted(),
-            "media": get_media(),
-            "hostname": subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip(),
-        })
+        if self.path == "/status":
+            self._send_json(200, {
+                "online": True,
+                "volumePercent": get_volume_percent(),
+                "muted": is_muted(),
+                "media": get_media(),
+                "hostname": subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip(),
+            })
+            return
+        if self.path == "/shortcuts":
+            _, _, labels = load_shortcuts()
+            self._send_json(200, [{"key": k, "label": v} for k, v in labels.items()])
+            return
+        self._send_json(404, {"error": "not found"})
 
     def do_POST(self):
         if self.path != "/command":

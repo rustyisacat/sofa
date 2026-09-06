@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -61,6 +62,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onOpenSchool: () -> Unit,
     onOpenTv: () -> Unit,
+    onOpenCoding: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -197,6 +199,12 @@ fun HomeScreen(
                     icon = Icons.Filled.Tv,
                     modifier = Modifier.weight(1f),
                     onClick = { viewModel.setMode(SofaMode.TV); onOpenTv() },
+                )
+                BigActionButton(
+                    label = "Coding Mode",
+                    icon = Icons.Filled.Code,
+                    modifier = Modifier.weight(1f),
+                    onClick = { viewModel.setMode(SofaMode.CODING); onOpenCoding() },
                 )
             }
 

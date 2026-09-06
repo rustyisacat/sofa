@@ -73,6 +73,7 @@ class SofaDataStore(context: Context, fileName: String = "sofa_prefs") {
         const val KEY_ROKU_DEVICES = "roku_devices"
         const val KEY_ACTIVE_ROKU_ID = "active_roku_id"
         const val KEY_AUTOMATION_RULES = "automation_rules"
+        const val KEY_CODING_SHORTCUTS = "coding_shortcuts"
         const val KEY_CURRENT_MODE = "current_mode"
         const val KEY_TIMER_STATE = "timer_state"
     }

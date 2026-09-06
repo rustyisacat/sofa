@@ -37,7 +37,7 @@ import com.rusty.sofa.ui.components.SofaCard
 import com.rusty.sofa.ui.theme.Dimens
 import com.rusty.sofa.ui.theme.SofaThemeMode
 
-private enum class SettingsTab { GENERAL, SCHOOL, TV, LAPTOP, AUTOMATION }
+private enum class SettingsTab { GENERAL, SCHOOL, TV, CODING, LAPTOP, AUTOMATION }
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
@@ -72,6 +72,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 SettingsTab.GENERAL -> GeneralSettings(viewModel, state)
                 SettingsTab.SCHOOL -> SchoolSettings(viewModel, state)
                 SettingsTab.TV -> TvSettingsPane(viewModel, state)
+                SettingsTab.CODING -> CodingSettings(viewModel, state)
                 SettingsTab.LAPTOP -> LaptopSettings(viewModel, state)
                 SettingsTab.AUTOMATION -> AutomationSettings(viewModel, state)
             }
@@ -267,6 +268,65 @@ private fun LaptopSettings(viewModel: SettingsViewModel, state: SettingsUiState)
         }
         state.laptopTestResult?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
+    var label by remember { mutableStateOf("") }
+    var selectedKey by remember { mutableStateOf(com.rusty.sofa.data.model.DefaultCodingShortcuts.LIST.first().shortcutKey) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Coding Mode hotkeys", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Each tile sends a named shortcut to the laptop companion daemon - it only ever runs commands from its own safelist.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            state.codingShortcuts.forEach { shortcut ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(shortcut.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(shortcut.shortcutKey, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { viewModel.deleteCodingShortcut(shortcut.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                    }
+                }
+            }
+            Spacer(Modifier.height(Dimens.gapSmall))
+            PillButton(label = "Reset to defaults", onClick = { viewModel.resetCodingShortcuts() })
+        }
+
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Add hotkey", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Dimens.gapSmall))
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text("Button label") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(Dimens.gapSmall))
+            Text("Daemon shortcut", style = MaterialTheme.typography.labelMedium)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                com.rusty.sofa.data.model.DefaultCodingShortcuts.LIST.map { it.shortcutKey }.distinct().forEach { keyOption ->
+                    PillButton(label = keyOption, selected = selectedKey == keyOption, onClick = { selectedKey = keyOption })
+                }
+            }
+            Spacer(Modifier.height(Dimens.gapMedium))
+            PillButton(
+                label = "Add",
+                onClick = {
+                    if (label.isNotBlank()) {
+                        viewModel.addCodingShortcut(label, selectedKey, "terminal")
+                        label = ""
+                    }
+                },
+            )
         }
     }
 }

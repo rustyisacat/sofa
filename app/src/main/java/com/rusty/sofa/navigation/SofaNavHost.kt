@@ -7,6 +7,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.rusty.sofa.ui.SofaViewModelFactory
+import com.rusty.sofa.ui.coding.CodingScreen
+import com.rusty.sofa.ui.coding.CodingViewModel
 import com.rusty.sofa.ui.home.HomeScreen
 import com.rusty.sofa.ui.home.HomeViewModel
 import com.rusty.sofa.ui.school.SchoolScreen
@@ -20,6 +22,7 @@ object Routes {
     const val HOME = "home"
     const val SCHOOL = "school"
     const val TV = "tv"
+    const val CODING = "coding"
     const val SETTINGS = "settings"
 }
 
@@ -32,6 +35,7 @@ fun SofaNavHost(factory: SofaViewModelFactory, navController: NavHostController 
                 viewModel = vm,
                 onOpenSchool = { navController.navigate(Routes.SCHOOL) },
                 onOpenTv = { navController.navigate(Routes.TV) },
+                onOpenCoding = { navController.navigate(Routes.CODING) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
@@ -42,6 +46,14 @@ fun SofaNavHost(factory: SofaViewModelFactory, navController: NavHostController 
         composable(Routes.TV) {
             val vm: TvViewModel = viewModel(factory = factory)
             TvScreen(viewModel = vm, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.CODING) {
+            val vm: CodingViewModel = viewModel(factory = factory)
+            CodingScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            )
         }
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = factory)

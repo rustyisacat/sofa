@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.os.Build
 import com.rusty.sofa.automation.AutomationEngine
 import com.rusty.sofa.automation.AutomationRepository
+import com.rusty.sofa.data.repository.CodingRepository
 import com.rusty.sofa.data.repository.RokuRepository
 import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
@@ -23,6 +24,7 @@ import com.rusty.sofa.weather.OpenMeteoWeatherProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -44,6 +46,8 @@ class SofaApp : Application() {
     lateinit var rokuRepository: RokuRepository
         private set
     lateinit var automationRepository: AutomationRepository
+        private set
+    lateinit var codingRepository: CodingRepository
         private set
 
     lateinit var deviceController: DeviceController
@@ -75,6 +79,7 @@ class SofaApp : Application() {
         schoolRepository = SchoolRepository(dataStore)
         rokuRepository = RokuRepository(dataStore)
         automationRepository = AutomationRepository(dataStore)
+        codingRepository = CodingRepository(dataStore)
 
         deviceController = DeviceController(this)
         networkStatusMonitor = NetworkStatusMonitor(deviceController)
@@ -97,6 +102,16 @@ class SofaApp : Application() {
         )
 
         appScope.launch { timerManager.restore() }
+        appScope.launch {
+            // The laptop link is only "configure()"'d in-memory when the
+            // user hits Save in Settings - re-apply it from disk on every
+            // cold start, or a paired connection silently stops working
+            // after the app process is killed and relaunched.
+            val config = settingsRepository.laptopConfig.first()
+            if (config.host.isNotBlank()) {
+                laptopController.configure(config.host, config.port, config.pairingToken)
+            }
+        }
         createNotificationChannels()
         automationEngine.start()
     }

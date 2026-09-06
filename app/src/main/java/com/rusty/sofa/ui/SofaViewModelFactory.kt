@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.rusty.sofa.SofaApp
+import com.rusty.sofa.ui.coding.CodingViewModel
 import com.rusty.sofa.ui.home.HomeViewModel
 import com.rusty.sofa.ui.school.SchoolViewModel
 import com.rusty.sofa.ui.settings.SettingsViewModel
@@ -45,6 +46,11 @@ class SofaViewModelFactory(private val app: SofaApp) : ViewModelProvider.Factory
                 schoolRepository = app.schoolRepository,
                 rokuRepository = app.rokuRepository,
                 automationRepository = app.automationRepository,
+                codingRepository = app.codingRepository,
+                laptopController = app.laptopController,
+            ) as T
+            CodingViewModel::class.java -> CodingViewModel(
+                codingRepository = app.codingRepository,
                 laptopController = app.laptopController,
             ) as T
             else -> throw IllegalArgumentException("Unknown ViewModel: $modelClass")

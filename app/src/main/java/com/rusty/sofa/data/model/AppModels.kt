@@ -2,7 +2,7 @@ package com.rusty.sofa.data.model
 
 import kotlinx.serialization.Serializable
 
-enum class SofaMode { HOME, SCHOOL, TV }
+enum class SofaMode { HOME, SCHOOL, TV, CODING }
 
 enum class ThemeMode { DARK, LIGHT, NIGHT }
 
