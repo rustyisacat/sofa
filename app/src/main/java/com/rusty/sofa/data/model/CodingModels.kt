@@ -36,6 +36,7 @@ object DefaultCodingShortcuts {
         CodingShortcut("test", "Test", "run_test", "test"),
         CodingShortcut("kill_window", "Kill Window", "kill_window", "close"),
         CodingShortcut("reload_hypr", "Reload Hypr", "reload_hypr", "refresh"),
+        CodingShortcut("reload_quickshell", "Reload Shell", "reload_quickshell", "refresh"),
         CodingShortcut("ws1", "Workspace 1", "workspace_1", "workspace"),
         CodingShortcut("ws2", "Workspace 2", "workspace_2", "workspace"),
         CodingShortcut("ws3", "Workspace 3", "workspace_3", "workspace"),

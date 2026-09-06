@@ -44,7 +44,11 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "open_editor": ["codium"],
     "open_browser": ["google-chrome-stable"],
     "open_files": ["dolphin"],
-    "lock": ["hyprlock"],
+    # illogical-impulse's own lock screen is a quickshell overlay, not plain
+    # hyprlock - this mirrors hypridle.conf's $lock_cmd exactly (trigger
+    # quickshell's lock via its IPC global, falling back to bare hyprlock
+    # only if quickshell/qs isn't actually running).
+    "lock": ["sh", "-c", 'hyprctl dispatch \'hl.dsp.global("quickshell:lock")\' & pidof qs quickshell hyprlock || hyprlock'],
     "screenshot": ["hyprshot", "-m", "output"],
     "git_status": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && git status; read -p 'Press enter to close'"],
     "git_pull": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && git pull; read -p 'Press enter to close'"],
@@ -59,6 +63,8 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "app_launcher": ["rofi", "-show", "drun"],
     "kill_window": ["hyprctl", "dispatch", "killactive"],
     "reload_hypr": ["hyprctl", "reload"],
+    # Matches ii's own CTRL+SUPER+R keybind exactly (keybinds.lua).
+    "reload_quickshell": ["sh", "-c", "killall ydotool qs quickshell; qs -c ii &"],
     "sleep": ["systemctl", "suspend"],
     "power_menu": ["wlogout"],
     "play_pause": ["playerctl", "play-pause"],
