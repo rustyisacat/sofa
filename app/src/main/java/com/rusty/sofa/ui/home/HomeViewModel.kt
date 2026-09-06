@@ -16,6 +16,7 @@ import com.rusty.sofa.system.NetworkStatus
 import com.rusty.sofa.system.NetworkStatusMonitor
 import com.rusty.sofa.timer.TimerManager
 import com.rusty.sofa.timer.TimerState
+import com.rusty.sofa.weather.HourlyForecast
 import com.rusty.sofa.weather.WeatherNow
 import com.rusty.sofa.weather.WeatherProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ data class HomeUiState(
     val charging: Boolean = false,
     val timer: TimerState = TimerState(),
     val weather: WeatherNow? = null,
+    val forecast: List<HourlyForecast> = emptyList(),
     val activeRoku: RokuDevice? = null,
     val nowPlaying: NowPlaying? = null,
     val nextAssignmentName: String? = null,
@@ -51,15 +53,17 @@ class HomeViewModel(
 ) : ViewModel() {
 
     private val _weather = MutableStateFlow<WeatherNow?>(null)
+    private val _forecast = MutableStateFlow<List<HourlyForecast>>(emptyList())
 
-    private data class ModeTimerWeather(val mode: SofaMode, val timer: TimerState, val weather: WeatherNow?)
+    private data class ModeTimerWeather(val mode: SofaMode, val timer: TimerState, val weather: WeatherNow?, val forecast: List<HourlyForecast>)
     private data class RokuAndAssignment(val device: RokuDevice?, val nextAssignmentName: String?)
 
     private val modeTimerWeather = combine(
         settingsRepository.currentMode,
         timerManager.state,
         _weather,
-    ) { mode, timer, weather -> ModeTimerWeather(mode, timer, weather) }
+        _forecast,
+    ) { mode, timer, weather, forecast -> ModeTimerWeather(mode, timer, weather, forecast) }
 
     private val rokuAndAssignment = combine(
         rokuRepository.knownDevices,
@@ -85,6 +89,7 @@ class HomeViewModel(
             charging = deviceController.isCharging(),
             timer = mtw.timer,
             weather = mtw.weather,
+            forecast = mtw.forecast,
             activeRoku = ra.device,
             nowPlaying = nowPlaying,
             nextAssignmentName = ra.nextAssignmentName,
@@ -107,6 +112,7 @@ class HomeViewModel(
         val lon = settings.weatherLon
         if (lat == null || lon == null) return
         viewModelScope.launch { _weather.value = weatherProvider.current(lat, lon) }
+        viewModelScope.launch { _forecast.value = weatherProvider.forecast(lat, lon) ?: emptyList() }
     }
 
     fun setMode(mode: SofaMode) {

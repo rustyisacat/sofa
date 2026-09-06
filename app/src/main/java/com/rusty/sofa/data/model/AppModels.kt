@@ -46,6 +46,8 @@ data class TvSettings(
     val seekSecondsPerTap: Int = 10,
     val defaultStreamingChannelId: String = "",
     val watchTimerDefaultMinutes: Int = 30,
+    /** Roku app ids to show in TV Mode's quick-launch "Apps" list, in this order - empty means show everything. */
+    val favoriteChannelIds: List<String> = emptyList(),
 )
 
 @Serializable

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.rusty.sofa.data.model.ConnState
 import com.rusty.sofa.data.model.SofaMode
 import com.rusty.sofa.timer.TimerRunState
+import com.rusty.sofa.weather.HourlyForecast
 import com.rusty.sofa.ui.components.BigActionButton
 import com.rusty.sofa.ui.components.IconBadge
 import com.rusty.sofa.ui.components.RemoteButton
@@ -143,6 +146,14 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
+                        }
+                        if (state.forecast.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(state.forecast, key = { it.hour }) { hourly ->
+                                    HourlyForecastChip(hourly, celsius = state.settings.tempUnit == "C")
+                                }
+                            }
                         }
                     } else if (state.settings.weatherLat == null) {
                         Text(
@@ -371,6 +382,27 @@ private fun QuickIconButton(icon: ImageVector, label: String, onClick: () -> Uni
             onClick = onClick,
         )
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun HourlyForecastChip(hourly: HourlyForecast, celsius: Boolean) {
+    val temp = if (celsius) "${hourly.tempC.toInt()}°" else "${hourly.tempF.toInt()}°"
+    val label = when (hourly.hour) {
+        0 -> "12A"
+        12 -> "12P"
+        in 1..11 -> "${hourly.hour}A"
+        else -> "${hourly.hour - 12}P"
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            weatherIconFor(hourly.conditionCode),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.size(16.dp).padding(vertical = 2.dp),
+        )
+        Text(temp, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

@@ -83,6 +83,21 @@ class RokuEcpClient(private val ip: String, private val port: Int = 8060, privat
     fun launch(appId: String): Boolean =
         request("/launch/$appId", "POST") != null
 
+    /**
+     * ECP's documented mechanism for typing into whatever text field
+     * currently has focus on the Roku (e.g. an in-app search box) - each
+     * character is its own `/keypress/Lit_<char>` call, distinct from the
+     * named keys in [RokuKeys]. `URLEncoder.encode` produces "+" for a
+     * space, which is the `application/x-www-form-urlencoded` convention
+     * for a query string, not what a path segment needs - Roku's ECP
+     * server expects the real "%20", so that one substitution is applied
+     * after encoding rather than trusting URLEncoder's default.
+     */
+    fun literalKeypress(char: Char): Boolean {
+        val encoded = URLEncoder.encode(char.toString(), "UTF-8").replace("+", "%20")
+        return request("/keypress/Lit_$encoded", "POST") != null
+    }
+
     // Regex rather than a full XML parser: Roku's ECP responses are small,
     // flat, and Roku-controlled (not user-supplied markup), and a pull
     // parser implementation isn't reliably present on every JVM this code
@@ -123,6 +138,8 @@ object RokuKeys {
     const val LEFT = "Left"
     const val RIGHT = "Right"
     const val SELECT = "Select"
+    const val BACKSPACE = "Backspace"
+    const val ENTER = "Enter"
     const val PLAY = "Play"
     const val REWIND = "Rev"
     const val FAST_FORWARD = "Fwd"

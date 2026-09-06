@@ -24,6 +24,8 @@ interface RokuController {
     suspend fun sendKey(key: String): Boolean
     suspend fun listChannels(): List<RokuChannel>
     suspend fun launchChannel(channelId: String): Boolean
+    /** Types [text] into whatever field currently has focus on the Roku - see [RokuEcpClient.literalKeypress]. */
+    suspend fun sendText(text: String): Boolean
 }
 
 class RealRokuController(
@@ -92,6 +94,19 @@ class RealRokuController(
     override suspend fun launchChannel(channelId: String): Boolean = withContext(Dispatchers.IO) {
         client?.launch(channelId) ?: false
     }
+
+    override suspend fun sendText(text: String): Boolean = withContext(Dispatchers.IO) {
+        val c = client ?: return@withContext false
+        // A small gap between characters - sending them back-to-back with
+        // zero delay risks the Roku's input buffer dropping some, per
+        // common ECP client implementations' experience with Lit_ bursts.
+        var allOk = true
+        for (char in text) {
+            if (!c.literalKeypress(char)) allOk = false
+            delay(30)
+        }
+        allOk
+    }
 }
 
 /** In-memory fake used by tests and Compose previews - no real network I/O. */
@@ -127,6 +142,14 @@ class FakeRokuController : RokuController {
     override suspend fun launchChannel(channelId: String): Boolean {
         if (!online) return false
         launchedChannels.add(channelId)
+        return true
+    }
+
+    val sentText = mutableListOf<String>()
+
+    override suspend fun sendText(text: String): Boolean {
+        if (!online) return false
+        sentText.add(text)
         return true
     }
 }

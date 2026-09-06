@@ -18,6 +18,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -25,10 +27,17 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -67,11 +76,21 @@ fun RokuRemoteScreen(viewModel: TvViewModel, state: TvUiState, onChangeDevice: (
             SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 Text("Apps", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(Dimens.gapSmall))
+                // Settings > Tv > Quick launch apps lets the user pick a
+                // favorites subset (and order) instead of always showing
+                // every installed app - empty means show everything, same
+                // as before that setting existed.
+                val favoriteIds = state.tvSettings.favoriteChannelIds
+                val displayedChannels = if (favoriteIds.isEmpty()) {
+                    state.channels
+                } else {
+                    favoriteIds.mapNotNull { id -> state.channels.firstOrNull { it.id == id } }
+                }
                 // The real device's installed-app list (see TvViewModel.loadChannels)
                 // can run well past 6 - scrollable so all of it stays reachable
                 // instead of silently truncating to the hardcoded fallback's size.
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(state.channels, key = { it.id }) { channel ->
+                    items(displayedChannels, key = { it.id }) { channel ->
                         PillButton(
                             label = channel.name,
                             modifier = Modifier.fillMaxWidth(),
@@ -136,6 +155,7 @@ fun RokuRemoteScreen(viewModel: TvViewModel, state: TvUiState, onChangeDevice: (
                     RemoteButton(Icons.AutoMirrored.Filled.VolumeOff, "Mute", size = 48.dp, onClick = { viewModel.sendKey(RokuKeys.VOLUME_MUTE) })
                 }
             }
+            KeyboardCard(onSend = { viewModel.sendText(it) }, onBackspace = { viewModel.sendKey(RokuKeys.BACKSPACE) })
             Spacer(Modifier.weight(1f))
             PillButton(
                 label = "Movie Mode",
@@ -148,6 +168,49 @@ fun RokuRemoteScreen(viewModel: TvViewModel, state: TvUiState, onChangeDevice: (
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { viewModel.doneWatching() },
             )
+        }
+    }
+}
+
+/**
+ * Types into whatever field currently has focus on the Roku (a search box,
+ * a login field, etc.) - real ECP functionality (`/keypress/Lit_<char>`
+ * per character, see RokuEcpClient.literalKeypress), not a full on-screen
+ * QWERTY grid: the Roku's own on-screen keyboard still does the navigating,
+ * this just saves clicking through it one letter at a time.
+ */
+@Composable
+private fun KeyboardCard(onSend: (String) -> Unit, onBackspace: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    SofaCard(modifier = Modifier.fillMaxWidth()) {
+        Text("Keyboard", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Tap a text field on the TV first, then type here",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(Dimens.gapSmall))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { onBackspace() }) {
+                Icon(Icons.Filled.Backspace, contentDescription = "Backspace")
+            }
+            IconButton(
+                onClick = {
+                    if (text.isNotEmpty()) {
+                        onSend(text)
+                        text = ""
+                    }
+                },
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+            }
         }
     }
 }

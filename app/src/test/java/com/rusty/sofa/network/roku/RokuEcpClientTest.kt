@@ -20,6 +20,7 @@ class RokuEcpClientTest {
     private lateinit var server: HttpServer
     private var lastRequestMethod: String? = null
     private var lastRequestPath: String? = null
+    private var lastRequestRawPath: String? = null
 
     private val deviceInfoXml = """
         <device-info>
@@ -52,6 +53,7 @@ class RokuEcpClientTest {
         server.createContext("/keypress/") { exchange ->
             lastRequestMethod = exchange.requestMethod
             lastRequestPath = exchange.requestURI.path
+            lastRequestRawPath = exchange.requestURI.rawPath
             respond(exchange, "")
         }
         server.createContext("/launch/") { exchange ->
@@ -104,6 +106,26 @@ class RokuEcpClientTest {
         assertTrue(ok)
         assertEquals("POST", lastRequestMethod)
         assertEquals("/keypress/Home", lastRequestPath)
+    }
+
+    @Test
+    fun `literalKeypress sends a plain character as a Lit_ keypress`() {
+        val ok = client().literalKeypress('a')
+        assertTrue(ok)
+        assertEquals("POST", lastRequestMethod)
+        assertEquals("/keypress/Lit_a", lastRequestPath)
+    }
+
+    @Test
+    fun `literalKeypress encodes a space as percent-20, not a plus sign`() {
+        // URLEncoder's default (application/x-www-form-urlencoded) turns
+        // a space into "+", which is a query-string convention Roku's ECP
+        // path segment does not honor - literalKeypress must correct this,
+        // or every space typed via Sofa's keyboard would arrive as a
+        // literal "+" character instead of a space on the actual TV.
+        val ok = client().literalKeypress(' ')
+        assertTrue(ok)
+        assertEquals("/keypress/Lit_%20", lastRequestRawPath)
     }
 
     @Test

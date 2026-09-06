@@ -14,8 +14,18 @@ data class WeatherNow(
     val isDay: Boolean,
 )
 
+data class HourlyForecast(
+    /** Hour-of-day, 0-23, in the device's local time (Open-Meteo returns local ISO times when no explicit timezone is requested). */
+    val hour: Int,
+    val tempF: Double,
+    val tempC: Double,
+    val conditionCode: Int,
+)
+
 interface WeatherProvider {
     suspend fun current(lat: Double, lon: Double): WeatherNow?
+    /** Next few hours from now, today (and rolling into tomorrow near midnight). Empty/null on any failure - same "just don't show it" degradation as [current]. */
+    suspend fun forecast(lat: Double, lon: Double, hours: Int = 6): List<HourlyForecast>?
 }
 
 /**
@@ -46,6 +56,47 @@ class OpenMeteoWeatherProvider : WeatherProvider {
                 conditionCode = current.optInt("weather_code", -1),
                 isDay = current.optInt("is_day", 1) == 1,
             )
+        } catch (e: IOException) {
+            null
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    override suspend fun forecast(lat: Double, lon: Double, hours: Int): List<HourlyForecast>? = withContext(Dispatchers.IO) {
+        val url = URL(
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                "&hourly=temperature_2m,weather_code&temperature_unit=fahrenheit&forecast_days=2",
+        )
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4000
+                readTimeout = 4000
+            }
+            if (conn.responseCode !in 200..299) return@withContext null
+            val body = conn.inputStream.bufferedReader().readText()
+            val hourly = JSONObject(body).getJSONObject("hourly")
+            val times = hourly.getJSONArray("time")
+            val temps = hourly.getJSONArray("temperature_2m")
+            val codes = hourly.getJSONArray("weather_code")
+            // Open-Meteo returns local-time ISO strings like "2026-09-06T14:00"
+            // when latitude/longitude implies the timezone (no explicit tz
+            // param needed) - the hour is just the substring after "T".
+            val nowHourString = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH':00'"))
+            val startIndex = (0 until times.length()).firstOrNull { times.getString(it) >= nowHourString } ?: 0
+            (startIndex until minOf(startIndex + hours, times.length())).map { i ->
+                val tempF = temps.getDouble(i)
+                HourlyForecast(
+                    hour = times.getString(i).substringAfter("T").substringBefore(":").toInt(),
+                    tempF = tempF,
+                    tempC = (tempF - 32) * 5.0 / 9.0,
+                    conditionCode = codes.optInt(i, -1),
+                )
+            }
         } catch (e: IOException) {
             null
         } catch (e: Exception) {

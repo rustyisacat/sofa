@@ -14,21 +14,42 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rusty.sofa.ui.components.ScreenHeader
 import com.rusty.sofa.ui.theme.Dimens
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun TvScreen(viewModel: TvViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsState()
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            delay(1000)
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.enterTvMode() }
     DisposableEffect(Unit) { onDispose { viewModel.leaveTvMode() } }
 
     Column(modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding)) {
-        ScreenHeader(title = "TV Mode", onBack = onBack)
+        ScreenHeader(title = "TV Mode", onBack = onBack) {
+            val clockFmt = if (state.clockFormat == "H24") "HH:mm" else "h:mm a"
+            Text(
+                SimpleDateFormat(clockFmt, Locale.getDefault()).format(now),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         // weight(1f), not fillMaxSize(): see the matching comment in
         // SchoolScreen.kt - fillMaxSize() as a non-first Column child claims
         // the whole Column's height instead of what's left under the header

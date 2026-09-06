@@ -11,6 +11,7 @@ import com.rusty.sofa.data.model.LaptopConfig
 import com.rusty.sofa.data.model.MovieModeConfig
 import com.rusty.sofa.data.model.PomodoroConfig
 import com.rusty.sofa.data.model.ReminderSettings
+import com.rusty.sofa.data.model.RokuChannel
 import com.rusty.sofa.data.model.RokuDevice
 import com.rusty.sofa.data.model.TvSettings
 import com.rusty.sofa.data.model.firstEmptySlot
@@ -19,6 +20,7 @@ import com.rusty.sofa.data.repository.RokuRepository
 import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.network.laptop.LaptopController
+import com.rusty.sofa.network.roku.RokuController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +42,7 @@ data class SettingsUiState(
     val codingShortcuts: List<CodingShortcut> = emptyList(),
     val laptopTestResult: String? = null,
     val codingLayoutMessage: String? = null,
+    val availableChannels: List<RokuChannel> = emptyList(),
 )
 
 class SettingsViewModel(
@@ -49,10 +52,16 @@ class SettingsViewModel(
     private val automationRepository: AutomationRepository,
     private val codingRepository: CodingRepository,
     private val laptopController: LaptopController,
+    private val rokuController: RokuController,
 ) : ViewModel() {
 
     private val _laptopTestResult = MutableStateFlow<String?>(null)
     private val _codingLayoutMessage = MutableStateFlow<String?>(null)
+    // Populated on demand (see loadAvailableChannels) rather than eagerly -
+    // fetching means a live network call to whatever Roku is currently
+    // set as active on the shared RokuController, which only has a device
+    // set once TV Mode has been entered at least once this session.
+    private val _availableChannels = MutableStateFlow<List<RokuChannel>>(emptyList())
 
     private data class GroupA(val settings: AppSettings, val pomodoro: PomodoroConfig, val reminders: ReminderSettings)
     private data class GroupB(val tv: TvSettings, val movie: MovieModeConfig, val laptop: LaptopConfig)
@@ -69,6 +78,7 @@ class SettingsViewModel(
         codingRepository.shortcuts,
         _laptopTestResult,
         _codingLayoutMessage,
+        _availableChannels,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val a = values[0] as GroupA
@@ -77,6 +87,7 @@ class SettingsViewModel(
         val shortcuts = values[3] as List<CodingShortcut>
         val testResult = values[4] as String?
         val layoutMessage = values[5] as String?
+        val availableChannels = values[6] as List<RokuChannel>
         SettingsUiState(
             settings = a.settings,
             pomodoroConfig = a.pomodoro,
@@ -90,6 +101,7 @@ class SettingsViewModel(
             codingShortcuts = shortcuts,
             laptopTestResult = testResult,
             codingLayoutMessage = layoutMessage,
+            availableChannels = availableChannels,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -98,6 +110,19 @@ class SettingsViewModel(
     fun updateReminders(transform: (ReminderSettings) -> ReminderSettings) =
         viewModelScope.launch { settingsRepository.updateReminderSettings(transform) }
     fun updateTvSettings(transform: (TvSettings) -> TvSettings) = viewModelScope.launch { settingsRepository.updateTvSettings(transform) }
+
+    /** Fetches the active Roku's real installed-app list for the quick-launch picker - empty if TV Mode hasn't set an active device yet this session. */
+    fun loadAvailableChannels() = viewModelScope.launch { _availableChannels.value = rokuController.listChannels() }
+
+    /** Adds/removes [channelId] from TvSettings.favoriteChannelIds, appending new favorites in the order they're picked. */
+    fun toggleFavoriteChannel(channelId: String) {
+        viewModelScope.launch {
+            settingsRepository.updateTvSettings { tv ->
+                val current = tv.favoriteChannelIds
+                tv.copy(favoriteChannelIds = if (channelId in current) current - channelId else current + channelId)
+            }
+        }
+    }
     fun updateMovieMode(transform: (MovieModeConfig) -> MovieModeConfig) =
         viewModelScope.launch { settingsRepository.updateMovieModeConfig(transform) }
 

@@ -2,6 +2,7 @@ package com.rusty.sofa.ui.tv
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rusty.sofa.data.model.ClockFormat
 import com.rusty.sofa.data.model.RokuChannel
 import com.rusty.sofa.data.model.RokuDevice
 import com.rusty.sofa.data.model.RokuState
@@ -35,6 +36,7 @@ data class TvUiState(
     val movieModeConfig: MovieModeConfig = MovieModeConfig(),
     val timer: TimerState = TimerState(),
     val channels: List<RokuChannel> = KnownRokuChannels.DEFAULTS,
+    val clockFormat: String = ClockFormat.H12.name,
 )
 
 class TvViewModel(
@@ -58,6 +60,7 @@ class TvViewModel(
         settingsRepository.movieModeConfig,
         timerManager.state,
         _channelsOverride,
+        settingsRepository.settings,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         TvUiState(
@@ -72,6 +75,7 @@ class TvViewModel(
             // then - previously this fetch was never actually wired into
             // uiState, so the app grid silently never reflected it.
             channels = (values[6] as List<RokuChannel>?) ?: KnownRokuChannels.DEFAULTS,
+            clockFormat = (values[7] as com.rusty.sofa.data.model.AppSettings).clockFormat,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TvUiState())
 
@@ -135,6 +139,8 @@ class TvViewModel(
     }
 
     fun sendKey(key: String) = viewModelScope.launch { rokuController.sendKey(key) }
+
+    fun sendText(text: String) = viewModelScope.launch { rokuController.sendText(text) }
 
     fun launchChannel(channelId: String) = viewModelScope.launch { rokuController.launchChannel(channelId) }
 

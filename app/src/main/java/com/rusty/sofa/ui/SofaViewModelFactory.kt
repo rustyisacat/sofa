@@ -48,6 +48,7 @@ class SofaViewModelFactory(private val app: SofaApp) : ViewModelProvider.Factory
                 automationRepository = app.automationRepository,
                 codingRepository = app.codingRepository,
                 laptopController = app.laptopController,
+                rokuController = app.rokuController,
             ) as T
             CodingViewModel::class.java -> CodingViewModel(
                 codingRepository = app.codingRepository,
