@@ -124,13 +124,17 @@ without touching the script by editing
 tile in Sofa's Settings > Coding (label + the shortcut name above) so it
 shows up in the Coding Mode grid.
 
-The built-in set (31 tiles) covers apps (terminal, editor, browser, files,
-launcher, Discord, Spotify), system (lock, screenshot, screen recording
-toggle, sleep, a power *menu*), git (status/pull/push), build/test, Hyprland
-workspaces 1-5 and window/config control, media transport, and
+The built-in set (39 tiles) covers apps (terminal, editor, browser, files,
+launcher, Discord, Spotify), system (lock — via quickshell's own lock path
+with hyprlock as fallback, screenshot, screen recording toggle, clipboard
+history, emoji picker, sleep, a power *menu*), build/test, Hyprland
+workspaces 1-10, window/config/shell reload control, media transport, and
 volume/mic/brightness. Deliberately **not** included: one-tap shutdown or
 reboot — `power_menu` opens `wlogout`'s confirmation screen instead, so a
-stray tap on the touch panel can't kill an active session outright.
+stray tap on the touch panel can't kill an active session outright. Also
+no git shortcuts (dropped — too tied to *which* project at any given
+moment to be a reliable single button; use `open_terminal` + your own
+aliases, or add a project-specific one via `shortcuts.json`).
 
 ## Known limitations (by design, not oversight)
 

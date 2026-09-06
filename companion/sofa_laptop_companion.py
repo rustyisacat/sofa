@@ -50,9 +50,6 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     # only if quickshell/qs isn't actually running).
     "lock": ["sh", "-c", 'hyprctl dispatch \'hl.dsp.global("quickshell:lock")\' & pidof qs quickshell hyprlock || hyprlock'],
     "screenshot": ["hyprshot", "-m", "output"],
-    "git_status": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && git status; read -p 'Press enter to close'"],
-    "git_pull": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && git pull; read -p 'Press enter to close'"],
-    "git_push": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && git push; read -p 'Press enter to close'"],
     "run_build": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && ${SOFA_BUILD_CMD:-echo 'set SOFA_BUILD_CMD in shortcuts.json'}; read -p 'Press enter to close'"],
     "run_test": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && ${SOFA_TEST_CMD:-echo 'set SOFA_TEST_CMD in shortcuts.json'}; read -p 'Press enter to close'"],
     "workspace_1": ["hyprctl", "dispatch", "workspace", "1"],
@@ -60,8 +57,17 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "workspace_3": ["hyprctl", "dispatch", "workspace", "3"],
     "workspace_4": ["hyprctl", "dispatch", "workspace", "4"],
     "workspace_5": ["hyprctl", "dispatch", "workspace", "5"],
+    "workspace_6": ["hyprctl", "dispatch", "workspace", "6"],
+    "workspace_7": ["hyprctl", "dispatch", "workspace", "7"],
+    "workspace_8": ["hyprctl", "dispatch", "workspace", "8"],
+    "workspace_9": ["hyprctl", "dispatch", "workspace", "9"],
+    "workspace_10": ["hyprctl", "dispatch", "workspace", "10"],
     "app_launcher": ["rofi", "-show", "drun"],
     "kill_window": ["hyprctl", "dispatch", "killactive"],
+    # Same pipeline as ii's own clipboard-history keybind (keybinds.lua),
+    # minus its quickshell-toggle branch - this always just opens the picker.
+    "clipboard_history": ["sh", "-c", "cliphist list | fuzzel --match-mode fzf --dmenu | cliphist decode | wl-copy"],
+    "emoji_picker": [str(Path.home() / ".config/hypr/hyprland/scripts/fuzzel-emoji.sh"), "copy"],
     "reload_hypr": ["hyprctl", "reload"],
     # Matches ii's own CTRL+SUPER+R keybind exactly (keybinds.lua).
     "reload_quickshell": ["sh", "-c", "killall ydotool qs quickshell; qs -c ii &"],
@@ -78,6 +84,13 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "brightness_down": ["brightnessctl", "set", "10%-"],
     "open_discord": ["vesktop"],
     "open_spotify": ["spotify"],
+    # Waiting on an actual playlist link/URI to fill in SOFA_SPOTIFY_PLAYLIST_URI;
+    # until then this just notifies instead of guessing at one.
+    "play_playlist": [
+        "sh", "-c",
+        '[ -n "$SOFA_SPOTIFY_PLAYLIST_URI" ] && spotify --uri="$SOFA_SPOTIFY_PLAYLIST_URI" || '
+        "notify-send Sofa 'Set SOFA_SPOTIFY_PLAYLIST_URI in shortcuts.json'",
+    ],
     "record_toggle": [
         "sh", "-c",
         "pkill -INT -f 'wf-recorder' || "
@@ -91,6 +104,7 @@ DEFAULT_SHORTCUT_ENV = {
     "SOFA_PROJECT_DIR": str(Path.home() / "Projects"),
     "SOFA_BUILD_CMD": "",
     "SOFA_TEST_CMD": "",
+    "SOFA_SPOTIFY_PLAYLIST_URI": "",
 }
 
 

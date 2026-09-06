@@ -10,7 +10,9 @@ import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
@@ -41,6 +44,9 @@ fun codingIconFor(key: String): ImageVector = when (key) {
     "lock" -> Icons.Filled.Lock
     "camera" -> Icons.Filled.Camera
     "record" -> Icons.Filled.FiberManualRecord
+    "clipboard" -> Icons.Filled.ContentPaste
+    "emoji" -> Icons.Filled.EmojiEmotions
+    "playlist" -> Icons.Filled.PlaylistPlay
     "git" -> Icons.Filled.Source
     "build" -> Icons.Filled.Build
     "test" -> Icons.Filled.BugReport
