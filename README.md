@@ -7,11 +7,17 @@ bedside dashboard rather than replacing them — launch it like any other app.
 Four areas, all reachable from Home: **School Mode** (Pomodoro, timers,
 assignments, tasks, notes, study stats), **TV Mode** (local-network Roku
 remote via ECP, multi-Roku discovery/selection, Movie Mode), **Coding Mode**
-(a Stream Deck-style fixed 6x3 grid of hotkeys across 3 pages, running named
-shortcuts on the paired laptop — tap the pencil icon to rearrange tiles by
-tapping two to swap them, hide a tile with its ✕, or tap an empty slot to
-bring a hidden one back), plus a laptop companion link and a small
-automation engine tying it together.
+(a Stream Deck-style grid of hotkeys running named shortcuts on the paired
+laptop — tap the pencil icon to rearrange tiles by tapping two to swap them,
+hide a tile with its ✕, or tap an empty slot to bring a hidden one back),
+plus a laptop companion link and a small automation engine tying it together.
+
+Coding Mode's grid density is user-selectable in Settings > Coding: Compact
+(4x2, 8/page, 5 pages), Medium (4x3, 12/page, 4 pages), or Dense (6x3,
+18/page, 3 pages — the default). Switching re-flows existing tiles into the
+new grid in the same relative order; if there isn't room for all of them
+under a sparser layout, the extras get hidden (reversible from Settings)
+rather than left on an unreachable page.
 
 ## Build
 

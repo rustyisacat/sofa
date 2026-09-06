@@ -24,6 +24,7 @@ data class AppSettings(
     val weatherLat: Double? = null,
     val weatherLon: Double? = null,
     val weatherLocationLabel: String = "",
+    val codingLayoutMode: String = CodingLayoutMode.DEFAULT.name,
 )
 
 @Serializable

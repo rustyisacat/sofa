@@ -52,6 +52,7 @@ class SofaViewModelFactory(private val app: SofaApp) : ViewModelProvider.Factory
             CodingViewModel::class.java -> CodingViewModel(
                 codingRepository = app.codingRepository,
                 laptopController = app.laptopController,
+                settingsRepository = app.settingsRepository,
             ) as T
             else -> throw IllegalArgumentException("Unknown ViewModel: $modelClass")
         }

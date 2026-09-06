@@ -2,9 +2,10 @@ package com.rusty.sofa.ui.coding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.rusty.sofa.data.model.CodingGrid
+import com.rusty.sofa.data.model.CodingLayoutMode
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.repository.CodingRepository
+import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.network.laptop.LaptopConnState
 import com.rusty.sofa.network.laptop.LaptopController
 import com.rusty.sofa.network.laptop.LaptopStatus
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -22,6 +24,7 @@ data class CodingUiState(
     val shortcuts: List<CodingShortcut> = emptyList(),
     val connState: LaptopConnState = LaptopConnState.OFFLINE,
     val status: LaptopStatus? = null,
+    val layoutMode: CodingLayoutMode = CodingLayoutMode.DEFAULT,
 )
 
 /** Session-only editor state - not persisted, resets each time Coding Mode is (re)entered. */
@@ -36,14 +39,16 @@ data class CodingEditState(
 class CodingViewModel(
     private val codingRepository: CodingRepository,
     private val laptopController: LaptopController,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<CodingUiState> = combine(
         codingRepository.shortcuts,
         laptopController.connState,
         laptopController.lastKnownStatus,
-    ) { shortcuts, connState, status ->
-        CodingUiState(shortcuts = shortcuts, connState = connState, status = status)
+        settingsRepository.settings.map { CodingLayoutMode.fromName(it.codingLayoutMode) },
+    ) { shortcuts, connState, status, layoutMode ->
+        CodingUiState(shortcuts = shortcuts, connState = connState, status = status, layoutMode = layoutMode)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CodingUiState())
 
     private val _editState = MutableStateFlow(CodingEditState())
@@ -77,7 +82,8 @@ class CodingViewModel(
     }
 
     fun nextPage() {
-        _editState.update { it.copy(page = (it.page + 1).coerceAtMost(CodingGrid.PAGE_COUNT - 1), selectedId = null, pickerTarget = null) }
+        val lastPage = uiState.value.layoutMode.pageCount - 1
+        _editState.update { it.copy(page = (it.page + 1).coerceAtMost(lastPage), selectedId = null, pickerTarget = null) }
     }
 
     fun prevPage() {

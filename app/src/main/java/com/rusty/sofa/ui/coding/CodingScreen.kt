@@ -46,7 +46,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.rusty.sofa.data.model.CodingGrid
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.model.ConnState
 import com.rusty.sofa.network.laptop.LaptopConnState
@@ -66,9 +65,14 @@ fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings:
     LaunchedEffect(Unit) { viewModel.enterCodingMode() }
     DisposableEffect(Unit) { onDispose { viewModel.leaveCodingMode() } }
 
+    val layout = state.layoutMode
+    // A layout-mode switch can shrink pageCount out from under a page the user was already on
+    // (e.g. Dense's 3 pages -> Compact's... actually growing is fine, but Compact(5) -> Dense(3)
+    // isn't) - clamp rather than trust edit.page directly.
+    val page = edit.page.coerceIn(0, layout.pageCount - 1)
     val visible = state.shortcuts.filter { !it.hidden }
     val hidden = state.shortcuts.filter { it.hidden }
-    val bySlot = visible.filter { it.page == edit.page }.associateBy { it.slot }
+    val bySlot = visible.filter { it.page == page }.associateBy { it.slot }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding)) {
@@ -107,13 +111,13 @@ fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings:
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
             ) {
-                for (row in 0 until CodingGrid.ROWS) {
+                for (row in 0 until layout.rows) {
                     Row(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
                     ) {
-                        for (col in 0 until CodingGrid.COLUMNS) {
-                            val slot = row * CodingGrid.COLUMNS + col
+                        for (col in 0 until layout.columns) {
+                            val slot = row * layout.columns + col
                             val shortcut = bySlot[slot]
                             GridTile(
                                 shortcut = shortcut,
@@ -122,7 +126,7 @@ fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings:
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 onTap = {
                                     when {
-                                        shortcut == null && edit.editMode -> viewModel.onEditTapEmpty(edit.page, slot)
+                                        shortcut == null && edit.editMode -> viewModel.onEditTapEmpty(page, slot)
                                         shortcut != null && edit.editMode -> viewModel.onEditTapFilled(shortcut)
                                         shortcut != null -> viewModel.run(shortcut)
                                     }
@@ -136,30 +140,30 @@ fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings:
 
             Spacer(Modifier.height(Dimens.gapSmall))
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                IconButton(onClick = { viewModel.prevPage() }, enabled = edit.page > 0) {
+                IconButton(onClick = { viewModel.prevPage() }, enabled = page > 0) {
                     Icon(
                         Icons.Filled.ChevronLeft,
                         contentDescription = "Previous page",
-                        tint = if (edit.page > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (page > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = Dimens.gapMedium)) {
-                    repeat(CodingGrid.PAGE_COUNT) { p ->
+                    repeat(layout.pageCount) { p ->
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
                                 .background(
-                                    if (p == edit.page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    if (p == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                                     CircleShape,
                                 ),
                         )
                     }
                 }
-                IconButton(onClick = { viewModel.nextPage() }, enabled = edit.page < CodingGrid.PAGE_COUNT - 1) {
+                IconButton(onClick = { viewModel.nextPage() }, enabled = page < layout.pageCount - 1) {
                     Icon(
                         Icons.Filled.ChevronRight,
                         contentDescription = "Next page",
-                        tint = if (edit.page < CodingGrid.PAGE_COUNT - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (page < layout.pageCount - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

@@ -1,9 +1,10 @@
 package com.rusty.sofa.data
 
 import androidx.test.core.app.ApplicationProvider
-import com.rusty.sofa.data.model.CodingGrid
+import com.rusty.sofa.data.model.CodingLayoutMode
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.model.DefaultCodingShortcuts
+import com.rusty.sofa.data.model.firstEmptySlot
 import com.rusty.sofa.data.repository.CodingRepository
 import com.rusty.sofa.data.store.SofaDataStore
 import kotlinx.coroutines.flow.first
@@ -64,8 +65,8 @@ class CodingRepositoryTest {
         val positions = DefaultCodingShortcuts.LIST.map { it.page to it.slot }
         assertEquals(positions.size, positions.toSet().size)
         positions.forEach { (page, slot) ->
-            assertTrue(page in 0 until CodingGrid.PAGE_COUNT)
-            assertTrue(slot in 0 until CodingGrid.PAGE_SIZE)
+            assertTrue(page in 0 until CodingLayoutMode.DEFAULT.pageCount)
+            assertTrue(slot in 0 until CodingLayoutMode.DEFAULT.pageSize)
         }
     }
 
@@ -114,17 +115,52 @@ class CodingRepositoryTest {
             CodingShortcut(id = "a", label = "A", shortcutKey = "a", page = 0, slot = 0),
             CodingShortcut(id = "b", label = "B", shortcutKey = "b", page = 0, slot = 1),
         )
-        val slot = CodingGrid.firstEmptySlot(visible)
+        val slot = CodingLayoutMode.DENSE.firstEmptySlot(visible)
         assertEquals(0 to 2, slot)
     }
 
     @Test
     fun `firstEmptySlot returns null once the whole grid is occupied`() {
-        val fullGrid = (0 until CodingGrid.PAGE_COUNT).flatMap { page ->
-            (0 until CodingGrid.PAGE_SIZE).map { slot ->
+        val fullGrid = (0 until CodingLayoutMode.DENSE.pageCount).flatMap { page ->
+            (0 until CodingLayoutMode.DENSE.pageSize).map { slot ->
                 CodingShortcut(id = "$page-$slot", label = "x", shortcutKey = "x", page = page, slot = slot)
             }
         }
-        assertEquals(null, CodingGrid.firstEmptySlot(fullGrid))
+        assertEquals(null, CodingLayoutMode.DENSE.firstEmptySlot(fullGrid))
+    }
+
+    @Test
+    fun `remapToLayout re-flows visible shortcuts into the new grid without collisions and preserves order`() = runBlocking {
+        val repo = newRepository()
+
+        val overflowCount = repo.remapToLayout(CodingLayoutMode.COMPACT)
+
+        val shortcuts = repo.shortcuts.first()
+        val visible = shortcuts.filter { !it.hidden }
+        val positions = visible.map { it.page to it.slot }
+        assertEquals(positions.size, positions.toSet().size)
+        positions.forEach { (page, slot) ->
+            assertTrue(page in 0 until CodingLayoutMode.COMPACT.pageCount)
+            assertTrue(slot in 0 until CodingLayoutMode.COMPACT.pageSize)
+        }
+        // Default set fits within Compact's capacity, so nothing should overflow.
+        assertEquals(0, overflowCount)
+        assertEquals(DefaultCodingShortcuts.LIST.size, visible.size)
+    }
+
+    @Test
+    fun `remapToLayout hides overflow when the new layout has less capacity than visible shortcuts`() = runBlocking {
+        val repo = newRepository()
+        // Compact's capacity (5 pages x 8 = 40) comfortably fits the default set;
+        // add enough extra shortcuts to exceed it and force an overflow.
+        repeat(10) { i -> repo.upsert(CodingShortcut(id = "extra$i", label = "Extra $i", shortcutKey = "extra$i")) }
+
+        val overflowCount = repo.remapToLayout(CodingLayoutMode.COMPACT)
+
+        val shortcuts = repo.shortcuts.first()
+        val visible = shortcuts.filter { !it.hidden }
+        assertEquals(CodingLayoutMode.COMPACT.pageCount * CodingLayoutMode.COMPACT.pageSize, visible.size)
+        assertTrue(overflowCount > 0)
+        assertEquals(shortcuts.size, visible.size + overflowCount)
     }
 }

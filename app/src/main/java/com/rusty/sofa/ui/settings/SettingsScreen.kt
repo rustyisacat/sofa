@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rusty.sofa.data.model.ClockFormat
+import com.rusty.sofa.data.model.CodingLayoutMode
 import com.rusty.sofa.data.model.DefaultCodingShortcuts
 import com.rusty.sofa.data.model.SofaMode
 import com.rusty.sofa.data.model.TempUnit
@@ -331,7 +332,33 @@ private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState)
     var label by remember { mutableStateOf("") }
     var selectedKey by remember { mutableStateOf(DefaultCodingShortcuts.LIST.first().shortcutKey) }
 
+    val layoutMode = CodingLayoutMode.fromName(state.settings.codingLayoutMode)
+
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Grid density", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Switching re-flows your existing tiles into the new grid in the same order - " +
+                    "if there isn't room for all of them, the extras get hidden rather than lost.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Dimens.gapSmall))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CodingLayoutMode.entries.forEach { mode ->
+                    PillButton(
+                        label = mode.displayName,
+                        selected = mode == layoutMode,
+                        onClick = { viewModel.setCodingLayoutMode(mode) },
+                    )
+                }
+            }
+            state.codingLayoutMessage?.let { message ->
+                Spacer(Modifier.height(4.dp))
+                Text(message, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+            }
+        }
+
         SofaCard(modifier = Modifier.fillMaxWidth()) {
             Text("Coding Mode hotkeys", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(

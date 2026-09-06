@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.rusty.sofa.automation.AutomationRepository
 import com.rusty.sofa.automation.AutomationRule
 import com.rusty.sofa.data.model.AppSettings
-import com.rusty.sofa.data.model.CodingGrid
+import com.rusty.sofa.data.model.CodingLayoutMode
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.model.LaptopConfig
 import com.rusty.sofa.data.model.MovieModeConfig
@@ -13,6 +13,7 @@ import com.rusty.sofa.data.model.PomodoroConfig
 import com.rusty.sofa.data.model.ReminderSettings
 import com.rusty.sofa.data.model.RokuDevice
 import com.rusty.sofa.data.model.TvSettings
+import com.rusty.sofa.data.model.firstEmptySlot
 import com.rusty.sofa.data.repository.CodingRepository
 import com.rusty.sofa.data.repository.RokuRepository
 import com.rusty.sofa.data.repository.SchoolRepository
@@ -38,6 +39,7 @@ data class SettingsUiState(
     val automationRules: List<AutomationRule> = emptyList(),
     val codingShortcuts: List<CodingShortcut> = emptyList(),
     val laptopTestResult: String? = null,
+    val codingLayoutMessage: String? = null,
 )
 
 class SettingsViewModel(
@@ -50,6 +52,7 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     private val _laptopTestResult = MutableStateFlow<String?>(null)
+    private val _codingLayoutMessage = MutableStateFlow<String?>(null)
 
     private data class GroupA(val settings: AppSettings, val pomodoro: PomodoroConfig, val reminders: ReminderSettings)
     private data class GroupB(val tv: TvSettings, val movie: MovieModeConfig, val laptop: LaptopConfig)
@@ -59,13 +62,21 @@ class SettingsViewModel(
     private val groupB = combine(settingsRepository.tvSettings, settingsRepository.movieModeConfig, settingsRepository.laptopConfig, ::GroupB)
     private val groupC = combine(rokuRepository.knownDevices, rokuRepository.activeDeviceId, automationRepository.rules, ::GroupC)
 
-    val uiState: StateFlow<SettingsUiState> = combine(groupA, groupB, groupC, codingRepository.shortcuts, _laptopTestResult) { values ->
+    val uiState: StateFlow<SettingsUiState> = combine(
+        groupA,
+        groupB,
+        groupC,
+        codingRepository.shortcuts,
+        _laptopTestResult,
+        _codingLayoutMessage,
+    ) { values ->
         @Suppress("UNCHECKED_CAST")
         val a = values[0] as GroupA
         val b = values[1] as GroupB
         val c = values[2] as GroupC
         val shortcuts = values[3] as List<CodingShortcut>
         val testResult = values[4] as String?
+        val layoutMessage = values[5] as String?
         SettingsUiState(
             settings = a.settings,
             pomodoroConfig = a.pomodoro,
@@ -78,6 +89,7 @@ class SettingsViewModel(
             automationRules = c.rules,
             codingShortcuts = shortcuts,
             laptopTestResult = testResult,
+            codingLayoutMessage = layoutMessage,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -114,7 +126,8 @@ class SettingsViewModel(
     fun addCodingShortcut(label: String, shortcutKey: String, icon: String) {
         viewModelScope.launch {
             val visible = codingRepository.shortcuts.first().filterNot { it.hidden }
-            val slot = CodingGrid.firstEmptySlot(visible)
+            val layoutMode = CodingLayoutMode.fromName(settingsRepository.settings.first().codingLayoutMode)
+            val slot = layoutMode.firstEmptySlot(visible)
             codingRepository.upsert(
                 CodingShortcut(
                     id = codingRepository.newId(),
@@ -134,4 +147,17 @@ class SettingsViewModel(
     fun setCodingShortcutHidden(id: String, hidden: Boolean) = viewModelScope.launch { codingRepository.setHidden(id, hidden) }
     fun deleteCodingShortcut(id: String) = viewModelScope.launch { codingRepository.delete(id) }
     fun resetCodingShortcuts() = viewModelScope.launch { codingRepository.resetToDefaults() }
+
+    /** Switches the grid density and re-flows existing placements into it in one step - see [CodingRepository.remapToLayout]. */
+    fun setCodingLayoutMode(mode: CodingLayoutMode) {
+        viewModelScope.launch {
+            settingsRepository.updateSettings { it.copy(codingLayoutMode = mode.name) }
+            val hiddenCount = codingRepository.remapToLayout(mode)
+            _codingLayoutMessage.value = if (hiddenCount > 0) {
+                "$hiddenCount shortcut${if (hiddenCount == 1) "" else "s"} hidden - not enough room in this layout"
+            } else {
+                null
+            }
+        }
+    }
 }

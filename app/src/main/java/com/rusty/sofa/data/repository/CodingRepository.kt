@@ -1,5 +1,6 @@
 package com.rusty.sofa.data.repository
 
+import com.rusty.sofa.data.model.CodingLayoutMode
 import com.rusty.sofa.data.model.CodingShortcut
 import com.rusty.sofa.data.model.DefaultCodingShortcuts
 import com.rusty.sofa.data.store.SofaDataStore
@@ -60,6 +61,36 @@ class CodingRepository(private val store: SofaDataStore) {
     /** Un-hides a shortcut and places it at an empty (page, slot) in one step. */
     suspend fun unhideInto(id: String, page: Int, slot: Int) {
         save(currentList().map { if (it.id == id) it.copy(hidden = false, page = page, slot = slot) else it })
+    }
+
+    /**
+     * Re-flows every visible shortcut into [layout]'s grid, preserving
+     * their relative order (sorted by current page then slot - a valid
+     * page-major, row-major visual order regardless of what grid size
+     * produced those coordinates), so switching density doesn't scramble
+     * the layout. Hidden shortcuts keep whatever stale page/slot they had;
+     * it's irrelevant until they're unhidden via [unhideInto], which
+     * always finds a fresh slot under the *current* layout first.
+     *
+     * A denser->sparser switch can leave more visible shortcuts than the
+     * new layout has room for; rather than placing some beyond the last
+     * page (technically "visible" but unreachable by paging), the overflow
+     * gets hidden instead - returns how many, so the caller can tell the
+     * user rather than have shortcuts silently vanish from view.
+     */
+    suspend fun remapToLayout(layout: CodingLayoutMode): Int {
+        val list = currentList()
+        val visible = list.filter { !it.hidden }.sortedWith(compareBy({ it.page }, { it.slot }))
+        val capacity = layout.pageCount * layout.pageSize
+        val fitting = visible.take(capacity)
+        val overflow = visible.drop(capacity)
+        val remapped = fitting.mapIndexed { index, shortcut ->
+            shortcut.copy(page = index / layout.pageSize, slot = index % layout.pageSize)
+        }
+        val newlyHidden = overflow.map { it.copy(hidden = true) }
+        val alreadyHidden = list.filter { it.hidden }
+        save(remapped + newlyHidden + alreadyHidden)
+        return overflow.size
     }
 
     suspend fun resetToDefaults() {

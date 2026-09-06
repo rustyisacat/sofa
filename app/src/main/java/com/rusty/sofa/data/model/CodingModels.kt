@@ -26,29 +26,43 @@ data class CodingShortcut(
     val hidden: Boolean = false,
 )
 
-/** Stream Deck-style fixed grid dimensions Coding Mode renders. */
-object CodingGrid {
-    const val COLUMNS = 6
-    const val ROWS = 3
-    const val PAGE_SIZE = COLUMNS * ROWS
-    const val PAGE_COUNT = 3
+/**
+ * Coding Mode's selectable grid densities - user-chosen in Settings > Coding
+ * (persisted as [com.rusty.sofa.data.model.AppSettings.codingLayoutMode]),
+ * "however many quick actions per row, arrow keys to go page to page" per
+ * the original request, with three fixed density presets rather than an
+ * arbitrary column count to keep every tile comfortably tappable.
+ */
+enum class CodingLayoutMode(val columns: Int, val rows: Int, val pageCount: Int, val displayName: String) {
+    COMPACT(columns = 4, rows = 2, pageCount = 5, displayName = "Compact (8/page)"),
+    MEDIUM(columns = 4, rows = 3, pageCount = 4, displayName = "Medium (12/page)"),
+    DENSE(columns = 6, rows = 3, pageCount = 3, displayName = "Dense (18/page)"),
+    ;
 
-    /**
-     * First (page, slot) not occupied by any *visible* shortcut, scanning
-     * page-major then row-major - hidden shortcuts don't count as
-     * occupying their last position, so unhiding one always has to find a
-     * fresh empty slot via this rather than trusting its stored page/slot.
-     * Returns null if the whole grid ([PAGE_COUNT] x [PAGE_SIZE]) is full.
-     */
-    fun firstEmptySlot(visible: List<CodingShortcut>): Pair<Int, Int>? {
-        val occupied = visible.map { it.page to it.slot }.toSet()
-        for (page in 0 until PAGE_COUNT) {
-            for (slot in 0 until PAGE_SIZE) {
-                if (page to slot !in occupied) return page to slot
-            }
-        }
-        return null
+    val pageSize: Int get() = columns * rows
+
+    companion object {
+        val DEFAULT = DENSE
+
+        fun fromName(name: String): CodingLayoutMode = entries.firstOrNull { it.name == name } ?: DEFAULT
     }
+}
+
+/**
+ * First (page, slot) not occupied by any *visible* shortcut under this
+ * layout, scanning page-major then row-major - hidden shortcuts don't
+ * count as occupying their last position, so unhiding one always has to
+ * find a fresh empty slot via this rather than trusting its stored
+ * page/slot. Returns null if the whole grid is full.
+ */
+fun CodingLayoutMode.firstEmptySlot(visible: List<CodingShortcut>): Pair<Int, Int>? {
+    val occupied = visible.map { it.page to it.slot }.toSet()
+    for (page in 0 until pageCount) {
+        for (slot in 0 until pageSize) {
+            if (page to slot !in occupied) return page to slot
+        }
+    }
+    return null
 }
 
 /** Default hotkey grid, matched to the daemon's built-in shortcut set - editable in Settings > Coding. */
@@ -108,8 +122,8 @@ object DefaultCodingShortcuts {
         CodingShortcut("brightness_up", "Bright +", "brightness_up", "brightness_up", MEDIA),
     )
 
-    /** [UNPLACED] laid into the grid row-major, in list order, starting at page 0 slot 0. */
+    /** [UNPLACED] laid into the default (DENSE) grid row-major, in list order, starting at page 0 slot 0. */
     val LIST: List<CodingShortcut> = UNPLACED.mapIndexed { index, shortcut ->
-        shortcut.copy(page = index / CodingGrid.PAGE_SIZE, slot = index % CodingGrid.PAGE_SIZE)
+        shortcut.copy(page = index / CodingLayoutMode.DEFAULT.pageSize, slot = index % CodingLayoutMode.DEFAULT.pageSize)
     }
 }
