@@ -2,6 +2,7 @@ package com.rusty.sofa.ui.school
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -48,16 +49,31 @@ fun AssignmentsTab(viewModel: SchoolViewModel, state: SchoolUiState) {
     var subject by remember { mutableStateOf("") }
     var daysOut by remember { mutableStateOf(1) }
     var priority by remember { mutableStateOf(Priority.MEDIUM) }
+    var subjectFilter by remember { mutableStateOf<String?>(null) }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
         SofaCard(modifier = Modifier.weight(1f).fillMaxSize()) {
             Text("Assignments", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Dimens.gapSmall))
-            val sorted = state.assignments.sortedWith(
-                compareBy({ it.completed }, { it.dueDateEpochDay }, { it.dueTimeMinutes }),
-            )
+            val subjects = state.assignments.map { it.subject }.filter { it.isNotBlank() }.distinct().sorted()
+            if (subjects.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PillButton(label = "All", selected = subjectFilter == null, onClick = { subjectFilter = null })
+                    subjects.forEach { s ->
+                        PillButton(label = s, selected = subjectFilter == s, onClick = { subjectFilter = s })
+                    }
+                }
+                Spacer(Modifier.height(Dimens.gapSmall))
+            }
+            val sorted = state.assignments
+                .filter { subjectFilter == null || it.subject == subjectFilter }
+                .sortedWith(compareBy({ it.completed }, { it.dueDateEpochDay }, { it.dueTimeMinutes }))
             if (sorted.isEmpty()) {
-                EmptyState(Icons.AutoMirrored.Filled.Assignment, "No assignments yet", subtitle = "Add one on the right")
+                if (subjectFilter != null) {
+                    EmptyState(Icons.AutoMirrored.Filled.Assignment, "No assignments for $subjectFilter", subtitle = "Try a different subject or \"All\"")
+                } else {
+                    EmptyState(Icons.AutoMirrored.Filled.Assignment, "No assignments yet", subtitle = "Add one on the right")
+                }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(sorted, key = { it.id }) { a ->

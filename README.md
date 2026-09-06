@@ -66,6 +66,9 @@ Run the test suite (JVM + Robolectric, no device needed):
   laptop can push "now playing" / temporary messages back.
 - **Automation**: a flat trigger → actions rule engine (`AutomationEngine`),
   driven by mode changes, Pomodoro/study/watch-timer events, and time-of-day.
+  There's no rule-builder UI yet — Settings > Automation offers a few
+  one-tap "Suggested automations" starter rules instead, plus toggle/delete
+  for any rule however it was created.
 - **Interfaces for future work**: `SmartHomeController` (currently a no-op),
   `MusicController`, `WeatherProvider` — swap in real backends without
   touching UI or automation code.

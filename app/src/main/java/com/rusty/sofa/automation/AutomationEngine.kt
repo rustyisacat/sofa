@@ -2,6 +2,7 @@ package com.rusty.sofa.automation
 
 import com.rusty.sofa.data.model.SofaMode
 import com.rusty.sofa.data.repository.SettingsRepository
+import com.rusty.sofa.music.MusicController
 import com.rusty.sofa.network.laptop.LaptopCommand
 import com.rusty.sofa.network.laptop.LaptopCommandRequest
 import com.rusty.sofa.network.laptop.LaptopController
@@ -35,6 +36,7 @@ class AutomationEngine(
     private val laptopController: LaptopController,
     private val smartHomeController: SmartHomeController,
     private val deviceController: DeviceController,
+    private val musicController: MusicController,
 ) {
     private val _displayMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val displayMessages: SharedFlow<String> = _displayMessages
@@ -113,6 +115,11 @@ class AutomationEngine(
             ActionType.DISPLAY_MESSAGE -> _displayMessages.emit(action.stringParam)
             ActionType.NOTIFICATION -> _displayMessages.emit(action.stringParam)
             ActionType.SMART_HOME_ACTION -> smartHomeController.activateScene(action.stringParam)
+            ActionType.MUSIC_CONTROL -> when (action.stringParam) {
+                MusicControlCommand.PLAY_PAUSE -> musicController.playPause()
+                MusicControlCommand.NEXT -> musicController.next()
+                MusicControlCommand.PREVIOUS -> musicController.previous()
+            }
         }
     }
 }

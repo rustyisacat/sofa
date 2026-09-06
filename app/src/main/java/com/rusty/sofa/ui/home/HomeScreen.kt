@@ -1,6 +1,7 @@
 package com.rusty.sofa.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +26,12 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NightlightRound
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.Timer
@@ -54,6 +60,7 @@ import com.rusty.sofa.data.model.SofaMode
 import com.rusty.sofa.timer.TimerRunState
 import com.rusty.sofa.ui.components.BigActionButton
 import com.rusty.sofa.ui.components.IconBadge
+import com.rusty.sofa.ui.components.RemoteButton
 import com.rusty.sofa.ui.components.SofaCard
 import com.rusty.sofa.ui.components.SofaDivider
 import com.rusty.sofa.ui.components.StatusRow
@@ -82,186 +89,235 @@ fun HomeScreen(
         }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(Dimens.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
-    ) {
-        // Left: clock/date/weather + status + current activity
-        Column(
+    // Automation rules can DISPLAY_MESSAGE/NOTIFICATION (see AutomationEngine)
+    // with nowhere to actually show up until now - a rule firing silently had
+    // no visible effect anywhere in the UI.
+    var automationBanner by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        viewModel.automationEngine.displayMessages.collect { message ->
+            automationBanner = message
+            delay(5000)
+            if (automationBanner == message) automationBanner = null
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Row(
             modifier = Modifier
-                .width(230.dp)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+                .fillMaxSize()
+                .padding(Dimens.screenPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
         ) {
-            SofaCard(modifier = Modifier.fillMaxWidth()) {
-                val clockFmt = if (state.settings.clockFormat == "H24") "HH:mm" else "h:mm a"
-                Text(
-                    SimpleDateFormat(clockFmt, Locale.getDefault()).format(now),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(Dimens.gapSmall))
-                val weather = state.weather
-                if (weather != null) {
-                    val temp = if (state.settings.tempUnit == "C") "${weather.tempC.toInt()}°C" else "${weather.tempF.toInt()}°F"
+            // Left: clock/date/weather + status + current activity
+            Column(
+                modifier = Modifier
+                    .width(230.dp)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+            ) {
+                SofaCard(modifier = Modifier.fillMaxWidth()) {
+                    val clockFmt = if (state.settings.clockFormat == "H24") "HH:mm" else "h:mm a"
+                    Text(
+                        SimpleDateFormat(clockFmt, Locale.getDefault()).format(now),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(Dimens.gapSmall))
+                    val weather = state.weather
+                    if (weather != null) {
+                        val temp = if (state.settings.tempUnit == "C") "${weather.tempC.toInt()}°C" else "${weather.tempF.toInt()}°F"
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(
+                                weatherIconFor(weather.conditionCode),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                "$temp · ${weatherCodeLabel(weather.conditionCode)}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    } else if (state.settings.weatherLat == null) {
+                        Text(
+                            "Set location in Settings",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text("Weather unavailable", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                SofaCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(
-                            weatherIconFor(weather.conditionCode),
+                            if (state.network.online) Icons.Filled.Wifi else Icons.Filled.WifiOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(18.dp),
+                            tint = if (state.network.online) SofaColors.current.success else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            "$temp · ${weatherCodeLabel(weather.conditionCode)}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            if (state.network.online) "Online" else "Offline",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                } else if (state.settings.weatherLat == null) {
-                    Text(
-                        "Set location in Settings",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text("Weather unavailable", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            SofaCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(
-                        if (state.network.online) Icons.Filled.Wifi else Icons.Filled.WifiOff,
-                        contentDescription = null,
-                        tint = if (state.network.online) SofaColors.current.success else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        if (state.network.online) "Online" else "Offline",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                SofaDivider()
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BatteryIcon(percent = state.batteryPercent, charging = state.charging)
-                    Text(
-                        "${state.batteryPercent}%" + if (state.charging) " · charging" else "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Mode: ${state.mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                state.activeRoku?.let {
                     Spacer(Modifier.height(6.dp))
-                    StatusRow("Roku: ${it.displayName}", if (state.mode == SofaMode.TV) ConnState.CONNECTED else ConnState.OFFLINE)
+                    SofaDivider()
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BatteryIcon(percent = state.batteryPercent, charging = state.charging)
+                        Text(
+                            "${state.batteryPercent}%" + if (state.charging) " · charging" else "",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Mode: ${state.mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.activeRoku?.let {
+                        Spacer(Modifier.height(6.dp))
+                        StatusRow("Roku: ${it.displayName}", if (state.mode == SofaMode.TV) ConnState.CONNECTED else ConnState.OFFLINE)
+                    }
+                }
+
+                SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    Text("Now", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(Dimens.gapSmall))
+                    val nowPlaying = state.nowPlaying
+                    val (nowIcon, nowText) = when {
+                        state.timer.runState == TimerRunState.RUNNING -> Icons.Filled.Timer to "${state.timer.label} running"
+                        nowPlaying != null -> Icons.Filled.MusicNote to nowPlaying.title
+                        state.nextAssignmentName != null -> Icons.AutoMirrored.Filled.MenuBook to "Next: ${state.nextAssignmentName}"
+                        else -> Icons.Filled.TaskAlt to "Nothing active"
+                    }
+                    IconBadge(nowIcon, size = 44.dp)
+                    Spacer(Modifier.height(Dimens.gapSmall))
+                    Text(nowText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    // Only meaningful once something's actually reporting media
+                    // session state (MusicController needs notification-listener
+                    // access granted) - see AndroidMusicController's own comment.
+                    if (nowPlaying != null) {
+                        if (nowPlaying.artist.isNotBlank()) {
+                            Text(nowPlaying.artist, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.height(Dimens.gapSmall))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                            RemoteButton(Icons.Filled.SkipPrevious, "Previous track", size = 36.dp, onClick = { viewModel.previousTrack() })
+                            RemoteButton(
+                                if (nowPlaying.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                if (nowPlaying.isPlaying) "Pause" else "Play",
+                                size = 36.dp,
+                                filled = true,
+                                onClick = { viewModel.playPauseTrack() },
+                            )
+                            RemoteButton(Icons.Filled.SkipNext, "Next track", size = 36.dp, onClick = { viewModel.nextTrack() })
+                        }
+                    }
                 }
             }
 
-            SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                Text("Now", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(Dimens.gapSmall))
-                val (nowIcon, nowText) = when {
-                    state.timer.runState == TimerRunState.RUNNING -> Icons.Filled.Timer to "${state.timer.label} running"
-                    state.nowPlaying?.isPlaying == true -> Icons.Filled.MusicNote to "${state.nowPlaying?.title}"
-                    state.nextAssignmentName != null -> Icons.AutoMirrored.Filled.MenuBook to "Next: ${state.nextAssignmentName}"
-                    else -> Icons.Filled.TaskAlt to "Nothing active"
+            // Center: mode buttons
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BigActionButton(
+                        label = "School Mode",
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        modifier = Modifier.weight(1f),
+                        accent = MaterialTheme.colorScheme.primaryContainer,
+                        onAccent = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = { viewModel.setMode(SofaMode.SCHOOL); onOpenSchool() },
+                    )
+                    BigActionButton(
+                        label = "TV Mode",
+                        icon = Icons.Filled.Tv,
+                        modifier = Modifier.weight(1f),
+                        accent = MaterialTheme.colorScheme.tertiaryContainer,
+                        onAccent = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = { viewModel.setMode(SofaMode.TV); onOpenTv() },
+                    )
+                    BigActionButton(
+                        label = "Coding Mode",
+                        icon = Icons.Filled.Code,
+                        modifier = Modifier.weight(1f),
+                        accent = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        onAccent = MaterialTheme.colorScheme.primary,
+                        onClick = { viewModel.setMode(SofaMode.CODING); onOpenCoding() },
+                    )
                 }
-                IconBadge(nowIcon, size = 44.dp)
-                Spacer(Modifier.height(Dimens.gapSmall))
-                Text(nowText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+
+                SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    Text("Quick Controls", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(Dimens.gapMedium))
+                    QuickSliderRow(
+                        icon = Icons.Filled.BrightnessMedium,
+                        label = "Brightness",
+                        value = remember { viewModel.getBrightness() },
+                        onChange = { viewModel.setBrightness(it) },
+                    )
+                    Spacer(Modifier.height(Dimens.gapSmall))
+                    QuickSliderRow(
+                        icon = Icons.AutoMirrored.Filled.VolumeUp,
+                        label = "Volume",
+                        value = remember { viewModel.getVolume() },
+                        onChange = { viewModel.setVolume(it) },
+                    )
+                    Spacer(Modifier.height(Dimens.gapMedium))
+                    SofaDivider()
+                    Spacer(Modifier.height(Dimens.gapMedium))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+                    ) {
+                        QuickIconButton(
+                            icon = if (viewModel.isMuted()) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            label = "Mute",
+                            onClick = { viewModel.toggleMute() },
+                        )
+                        QuickIconButton(
+                            icon = Icons.Filled.NightlightRound,
+                            label = "Night",
+                            onClick = { viewModel.toggleNightMode() },
+                        )
+                        QuickIconButton(
+                            icon = Icons.Filled.Settings,
+                            label = "Settings",
+                            onClick = onOpenSettings,
+                        )
+                    }
+                }
             }
         }
 
-        // Center: mode buttons
-        Column(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                BigActionButton(
-                    label = "School Mode",
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    modifier = Modifier.weight(1f),
-                    accent = MaterialTheme.colorScheme.primaryContainer,
-                    onAccent = MaterialTheme.colorScheme.onPrimaryContainer,
-                    onClick = { viewModel.setMode(SofaMode.SCHOOL); onOpenSchool() },
-                )
-                BigActionButton(
-                    label = "TV Mode",
-                    icon = Icons.Filled.Tv,
-                    modifier = Modifier.weight(1f),
-                    accent = MaterialTheme.colorScheme.tertiaryContainer,
-                    onAccent = MaterialTheme.colorScheme.onTertiaryContainer,
-                    onClick = { viewModel.setMode(SofaMode.TV); onOpenTv() },
-                )
-                BigActionButton(
-                    label = "Coding Mode",
-                    icon = Icons.Filled.Code,
-                    modifier = Modifier.weight(1f),
-                    accent = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    onAccent = MaterialTheme.colorScheme.primary,
-                    onClick = { viewModel.setMode(SofaMode.CODING); onOpenCoding() },
-                )
-            }
+        automationBanner?.let { message ->
+            AutomationBanner(message, modifier = Modifier.align(Alignment.TopCenter).padding(top = Dimens.gapMedium))
+        }
+    }
+}
 
-            SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                Text("Quick Controls", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(Dimens.gapMedium))
-                QuickSliderRow(
-                    icon = Icons.Filled.BrightnessMedium,
-                    label = "Brightness",
-                    value = remember { viewModel.getBrightness() },
-                    onChange = { viewModel.setBrightness(it) },
-                )
-                Spacer(Modifier.height(Dimens.gapSmall))
-                QuickSliderRow(
-                    icon = Icons.AutoMirrored.Filled.VolumeUp,
-                    label = "Volume",
-                    value = remember { viewModel.getVolume() },
-                    onChange = { viewModel.setVolume(it) },
-                )
-                Spacer(Modifier.height(Dimens.gapMedium))
-                SofaDivider()
-                Spacer(Modifier.height(Dimens.gapMedium))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
-                ) {
-                    QuickIconButton(
-                        icon = if (viewModel.isMuted()) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        label = "Mute",
-                        onClick = { viewModel.toggleMute() },
-                    )
-                    QuickIconButton(
-                        icon = Icons.Filled.NightlightRound,
-                        label = "Night",
-                        onClick = { viewModel.toggleNightMode() },
-                    )
-                    QuickIconButton(
-                        icon = Icons.Filled.Settings,
-                        label = "Settings",
-                        onClick = onOpenSettings,
-                    )
-                }
-            }
+@Composable
+private fun AutomationBanner(message: String, modifier: Modifier = Modifier) {
+    SofaCard(modifier = modifier.padding(horizontal = Dimens.gapLarge)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

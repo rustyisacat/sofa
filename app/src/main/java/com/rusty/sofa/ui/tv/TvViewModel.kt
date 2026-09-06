@@ -48,6 +48,7 @@ class TvViewModel(
 ) : ViewModel() {
 
     private val _screen = MutableStateFlow(TvScreenState.LOADING)
+    private val _channelsOverride = MutableStateFlow<List<RokuChannel>?>(null)
 
     val uiState: StateFlow<TvUiState> = combine(
         _screen,
@@ -56,6 +57,7 @@ class TvViewModel(
         settingsRepository.tvSettings,
         settingsRepository.movieModeConfig,
         timerManager.state,
+        _channelsOverride,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         TvUiState(
@@ -65,6 +67,11 @@ class TvViewModel(
             tvSettings = values[3] as TvSettings,
             movieModeConfig = values[4] as MovieModeConfig,
             timer = values[5] as TimerState,
+            // Real apps fetched from the Roku (see loadChannels()) once
+            // available, falling back to KnownRokuChannels.DEFAULTS until
+            // then - previously this fetch was never actually wired into
+            // uiState, so the app grid silently never reflected it.
+            channels = (values[6] as List<RokuChannel>?) ?: KnownRokuChannels.DEFAULTS,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TvUiState())
 
@@ -139,8 +146,6 @@ class TvViewModel(
             }
         }
     }
-
-    private val _channelsOverride = MutableStateFlow<List<RokuChannel>?>(null)
 
     fun startWatchTimer(minutes: Int) = timerManager.startCountdown(minutes * 60_000L, "Watch timer", TimerKind.WATCH)
     fun cancelWatchTimer() = timerManager.reset()

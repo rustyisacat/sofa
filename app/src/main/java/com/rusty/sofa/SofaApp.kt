@@ -100,6 +100,7 @@ class SofaApp : Application() {
             laptopController = laptopController,
             smartHomeController = smartHomeController,
             deviceController = deviceController,
+            musicController = musicController,
         )
 
         appScope.launch { timerManager.restore() }

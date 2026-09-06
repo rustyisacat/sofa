@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -65,13 +67,17 @@ fun RokuRemoteScreen(viewModel: TvViewModel, state: TvUiState, onChangeDevice: (
             SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 Text("Apps", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(Dimens.gapSmall))
-                state.channels.take(6).forEach { channel ->
-                    PillButton(
-                        label = channel.name,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { viewModel.launchChannel(channel.id) },
-                    )
-                    Spacer(Modifier.height(4.dp))
+                // The real device's installed-app list (see TvViewModel.loadChannels)
+                // can run well past 6 - scrollable so all of it stays reachable
+                // instead of silently truncating to the hardcoded fallback's size.
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(state.channels, key = { it.id }) { channel ->
+                        PillButton(
+                            label = channel.name,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { viewModel.launchChannel(channel.id) },
+                        )
+                    }
                 }
             }
             if (state.timer.runState == TimerRunState.RUNNING && state.timer.kind == TimerKind.WATCH) {

@@ -84,3 +84,23 @@ class AndroidMusicController(private val context: Context) : MusicController {
 
 /** Required by Android to grant MediaSessionManager.getActiveSessions() access. */
 class SofaNotificationListener : NotificationListenerService()
+
+/** In-memory test double - records calls instead of touching a real media session. */
+class FakeMusicController : MusicController {
+    private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
+    override val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying
+    var refreshCount = 0
+        private set
+    var playPauseCount = 0
+        private set
+    var nextCount = 0
+        private set
+    var previousCount = 0
+        private set
+
+    fun setNowPlaying(value: NowPlaying?) { _nowPlaying.value = value }
+    override fun refresh() { refreshCount++ }
+    override fun playPause() { playPauseCount++ }
+    override fun next() { nextCount++ }
+    override fun previous() { previousCount++ }
+}

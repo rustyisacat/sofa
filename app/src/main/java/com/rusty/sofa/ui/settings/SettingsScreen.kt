@@ -429,10 +429,33 @@ private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState)
 
 @Composable
 private fun AutomationSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
+    val existingIds = state.automationRules.map { it.id }.toSet()
+    val available = com.rusty.sofa.automation.SuggestedAutomations.TEMPLATES.filterNot { it.id in existingIds }
+
+    if (available.isNotEmpty()) {
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Suggested automations", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "One-tap starter rules - add one, then toggle or remove it below like any other rule.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Dimens.gapSmall))
+            available.forEach { template ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(template.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    PillButton(label = "Add", onClick = { viewModel.addSuggestedAutomation(template) })
+                }
+                SofaDivider()
+            }
+        }
+        Spacer(Modifier.height(Dimens.gapMedium))
+    }
+
     SofaCard(modifier = Modifier.fillMaxWidth()) {
         Text("Automation rules", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "Rules are created via a config import for now; toggle or remove them here.",
+            "Add a suggested rule above, or import a config; toggle or remove rules here.",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

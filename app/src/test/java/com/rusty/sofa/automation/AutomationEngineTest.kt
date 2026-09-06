@@ -6,6 +6,7 @@ import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.data.store.SofaDataStore
 import com.rusty.sofa.network.laptop.FakeLaptopController
 import com.rusty.sofa.network.laptop.LaptopCommand
+import com.rusty.sofa.music.FakeMusicController
 import com.rusty.sofa.network.roku.FakeRokuController
 import com.rusty.sofa.network.roku.RokuKeys
 import com.rusty.sofa.smarthome.NoOpSmartHomeController
@@ -44,6 +45,7 @@ class AutomationEngineTest {
             laptopController = laptopController,
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
+            musicController = FakeMusicController(),
         )
         return Triple(engine, automationRepository, rokuController)
     }
@@ -101,6 +103,7 @@ class AutomationEngineTest {
             laptopController = laptopController,
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
+            musicController = FakeMusicController(),
         )
         automationRepository.upsert(
             AutomationRule(
@@ -132,6 +135,7 @@ class AutomationEngineTest {
             laptopController = FakeLaptopController(),
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
+            musicController = FakeMusicController(),
         )
         val rule = AutomationRule(
             id = "r1",
@@ -143,5 +147,35 @@ class AutomationEngineTest {
         advanceUntilIdle()
 
         assertEquals(SofaMode.TV, settingsRepository.currentMode.first())
+    }
+
+    @Test
+    fun `a music control action reaches the music controller`() = runTest {
+        val store = SofaDataStore(context(), java.util.UUID.randomUUID().toString())
+        val automationRepository = AutomationRepository(store)
+        val settingsRepository = SettingsRepository(store)
+        val musicController = FakeMusicController()
+        val engine = AutomationEngine(
+            scope = backgroundScope,
+            repository = automationRepository,
+            settingsRepository = settingsRepository,
+            timerManager = TimerManager(InMemoryTimerPersistence(), backgroundScope),
+            rokuController = FakeRokuController(),
+            laptopController = FakeLaptopController(),
+            smartHomeController = NoOpSmartHomeController(),
+            deviceController = DeviceController(context()),
+            musicController = musicController,
+        )
+        val rule = AutomationRule(
+            id = "r1",
+            name = "Pause music",
+            trigger = Trigger(TriggerType.MANUAL),
+            actions = listOf(Action(ActionType.MUSIC_CONTROL, stringParam = MusicControlCommand.PLAY_PAUSE)),
+        )
+
+        engine.runManual(rule)
+        advanceUntilIdle()
+
+        assertEquals(1, musicController.playPauseCount)
     }
 }

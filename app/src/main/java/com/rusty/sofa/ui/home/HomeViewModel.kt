@@ -123,6 +123,19 @@ class HomeViewModel(
     fun toggleMute() = deviceController.setMuted(!deviceController.isMuted())
     fun isMuted() = deviceController.isMuted()
 
+    fun playPauseTrack() {
+        musicController.playPause()
+        musicController.refresh()
+    }
+    fun nextTrack() {
+        musicController.next()
+        musicController.refresh()
+    }
+    fun previousTrack() {
+        musicController.previous()
+        musicController.refresh()
+    }
+
     fun toggleNightMode() {
         viewModelScope.launch {
             settingsRepository.updateSettings { current ->

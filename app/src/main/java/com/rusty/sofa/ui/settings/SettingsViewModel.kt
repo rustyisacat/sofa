@@ -122,6 +122,7 @@ class SettingsViewModel(
 
     fun toggleAutomation(id: String, enabled: Boolean) = viewModelScope.launch { automationRepository.setEnabled(id, enabled) }
     fun deleteAutomation(id: String) = viewModelScope.launch { automationRepository.delete(id) }
+    fun addSuggestedAutomation(rule: AutomationRule) = viewModelScope.launch { automationRepository.upsert(rule) }
 
     fun addCodingShortcut(label: String, shortcutKey: String, icon: String) {
         viewModelScope.launch {
