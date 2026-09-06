@@ -2,16 +2,11 @@ package com.rusty.sofa.ui.tv
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rusty.sofa.ui.components.ScreenHeader
 import com.rusty.sofa.ui.theme.Dimens
 
 @Composable
@@ -32,10 +28,7 @@ fun TvScreen(viewModel: TvViewModel, onBack: () -> Unit) {
     DisposableEffect(Unit) { onDispose { viewModel.leaveTvMode() } }
 
     Column(modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
-            Text("TV Mode", style = MaterialTheme.typography.headlineMedium)
-        }
+        ScreenHeader(title = "TV Mode", onBack = onBack)
         // weight(1f), not fillMaxSize(): see the matching comment in
         // SchoolScreen.kt - fillMaxSize() as a non-first Column child claims
         // the whole Column's height instead of what's left under the header
@@ -66,7 +59,12 @@ private fun DiscoveringContent() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(40.dp))
-        Text("Searching for Roku devices…", style = MaterialTheme.typography.bodyLarge)
+        CircularProgressIndicator(modifier = Modifier.size(36.dp), color = MaterialTheme.colorScheme.primary)
+        Text(
+            "Searching for Roku devices…",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Dimens.gapMedium),
+        )
     }
 }

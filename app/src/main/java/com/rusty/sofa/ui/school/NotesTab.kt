@@ -1,5 +1,6 @@
 package com.rusty.sofa.ui.school
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,11 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rusty.sofa.ui.components.EmptyState
 import com.rusty.sofa.ui.components.PillButton
 import com.rusty.sofa.ui.components.SofaCard
 import com.rusty.sofa.ui.theme.Dimens
@@ -46,24 +51,41 @@ fun NotesTab(viewModel: SchoolViewModel, state: SchoolUiState) {
                 value = search,
                 onValueChange = { search = it },
                 label = { Text("Search notes") },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(Dimens.gapSmall))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(visible, key = { it.id }) { n ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            n.text,
-                            modifier = Modifier.weight(1f)
-                                .clickableSimple { draft = n.text; editingId = n.id },
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                        )
-                        IconButton(onClick = { viewModel.deleteNote(n.id) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete")
+            if (visible.isEmpty()) {
+                EmptyState(Icons.Filled.NoteAlt, "No notes yet", subtitle = "Tap, type, save on the right")
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(visible, key = { it.id }) { n ->
+                        val isEditing = editingId == n.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isEditing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    RoundedCornerShape(10.dp),
+                                )
+                                .clickable { draft = n.text; editingId = n.id }
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                n.text,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (isEditing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                            )
+                            IconButton(onClick = { viewModel.deleteNote(n.id) }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "Delete",
+                                    tint = if (isEditing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -72,7 +94,11 @@ fun NotesTab(viewModel: SchoolViewModel, state: SchoolUiState) {
 
         Column(modifier = Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
             SofaCard(modifier = Modifier.fillMaxWidth()) {
-                Text(if (editingId == null) "New note" else "Editing note", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (editingId == null) "New note" else "Editing note",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(Dimens.gapSmall))
                 OutlinedTextField(
                     value = draft,
@@ -100,6 +126,3 @@ fun NotesTab(viewModel: SchoolViewModel, state: SchoolUiState) {
         }
     }
 }
-
-private fun Modifier.clickableSimple(onClick: () -> Unit): Modifier =
-    this.clickable(onClick = onClick)

@@ -8,16 +8,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.automirrored.filled.Rule
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,14 +38,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rusty.sofa.data.model.ClockFormat
+import com.rusty.sofa.data.model.DefaultCodingShortcuts
 import com.rusty.sofa.data.model.SofaMode
 import com.rusty.sofa.data.model.TempUnit
+import com.rusty.sofa.ui.coding.codingIconFor
+import com.rusty.sofa.ui.components.IconBadge
 import com.rusty.sofa.ui.components.PillButton
+import com.rusty.sofa.ui.components.ScreenHeader
 import com.rusty.sofa.ui.components.SofaCard
+import com.rusty.sofa.ui.components.SofaDivider
 import com.rusty.sofa.ui.theme.Dimens
 import com.rusty.sofa.ui.theme.SofaThemeMode
 
 private enum class SettingsTab { GENERAL, SCHOOL, TV, CODING, LAPTOP, AUTOMATION }
+
+private fun SettingsTab.icon() = when (this) {
+    SettingsTab.GENERAL -> Icons.Filled.Tune
+    SettingsTab.SCHOOL -> Icons.Filled.School
+    SettingsTab.TV -> Icons.Filled.Tv
+    SettingsTab.CODING -> Icons.Filled.Code
+    SettingsTab.LAPTOP -> Icons.Filled.Laptop
+    SettingsTab.AUTOMATION -> Icons.AutoMirrored.Filled.Rule
+}
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
@@ -45,14 +67,16 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
-            Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        }
+        ScreenHeader(title = "Settings", onBack = onBack)
         Spacer(Modifier.height(Dimens.gapSmall))
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
             SettingsTab.entries.forEach {
-                PillButton(label = it.name.lowercase().replaceFirstChar { c -> c.uppercase() }, selected = tab == it, onClick = { tab = it })
+                PillButton(
+                    label = it.name.lowercase().replaceFirstChar { c -> c.uppercase() },
+                    icon = it.icon(),
+                    selected = tab == it,
+                    onClick = { tab = it },
+                )
             }
         }
         Spacer(Modifier.height(Dimens.gapSmall))
@@ -84,7 +108,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Theme", style = MaterialTheme.typography.titleMedium)
+            Text("Theme", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
                 SofaThemeMode.entries.forEach { mode ->
                     PillButton(
@@ -96,7 +121,8 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
             }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Default mode on launch", style = MaterialTheme.typography.titleMedium)
+            Text("Default mode on launch", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
                 SofaMode.entries.forEach { mode ->
                     PillButton(
@@ -109,7 +135,8 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
             SofaCard(modifier = Modifier.weight(1f)) {
-                Text("Clock format", style = MaterialTheme.typography.titleMedium)
+                Text("Clock format", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
                     ClockFormat.entries.forEach { fmt ->
                         PillButton(
@@ -121,7 +148,8 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
                 }
             }
             SofaCard(modifier = Modifier.weight(1f)) {
-                Text("Temperature", style = MaterialTheme.typography.titleMedium)
+                Text("Temperature", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
                     TempUnit.entries.forEach { unit ->
                         PillButton(
@@ -134,7 +162,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
             }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Weather location", style = MaterialTheme.typography.titleMedium)
+            Text("Weather location", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             var lat by remember { mutableStateOf(state.settings.weatherLat?.toString() ?: "") }
             var lon by remember { mutableStateOf(state.settings.weatherLon?.toString() ?: "") }
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
@@ -151,7 +179,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
             }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Inactivity timeout (dim/sleep screen)", style = MaterialTheme.typography.titleMedium)
+            Text("Inactivity timeout (dim/sleep screen)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
                 listOf(30, 60, 120, 300).forEach { seconds ->
                     PillButton(
@@ -169,7 +197,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
 private fun SchoolSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Pomodoro durations (minutes)", style = MaterialTheme.typography.titleMedium)
+            Text("Pomodoro durations (minutes)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LabeledStepper("Study", state.pomodoroConfig.studyMinutes) {
                 viewModel.updatePomodoro(state.pomodoroConfig.copy(studyMinutes = it))
             }
@@ -184,7 +212,7 @@ private fun SchoolSettings(viewModel: SettingsViewModel, state: SettingsUiState)
             }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Reminders", style = MaterialTheme.typography.titleMedium)
+            Text("Reminders", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ReminderToggleRow("Study breaks", state.reminderSettings.studyBreaksEnabled) {
                 viewModel.updateReminders { r -> r.copy(studyBreaksEnabled = it) }
             }
@@ -205,10 +233,17 @@ private fun SchoolSettings(viewModel: SettingsViewModel, state: SettingsUiState)
 private fun TvSettingsPane(viewModel: SettingsViewModel, state: SettingsUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Known Roku devices", style = MaterialTheme.typography.titleMedium)
+            Text("Known Roku devices", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
             state.rokuDevices.forEach { device ->
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    IconBadge(
+                        Icons.Filled.Tv,
+                        size = 32.dp,
+                        containerColor = if (state.activeRokuId == device.id) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (state.activeRokuId == device.id) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(device.displayName, style = MaterialTheme.typography.bodyLarge)
                         Text(device.ip, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -218,16 +253,26 @@ private fun TvSettingsPane(viewModel: SettingsViewModel, state: SettingsUiState)
                         PillButton(label = "Use", onClick = { viewModel.setActiveRoku(device.id) })
                     }
                     IconButton(onClick = { viewModel.forgetRoku(device.id) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Forget")
+                        Icon(Icons.Filled.Delete, contentDescription = "Forget", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                SofaDivider()
             }
             if (state.rokuDevices.isEmpty()) {
                 Text("No devices yet — discover from TV Mode.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Movie Mode", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Icons.Filled.Movie, size = 28.dp)
+                Text(
+                    "Movie Mode",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Uses the active Roku above, launches a saved app, and sets volume/brightness.",
                 style = MaterialTheme.typography.labelMedium,
@@ -253,12 +298,21 @@ private fun LaptopSettings(viewModel: SettingsViewModel, state: SettingsUiState)
     var token by remember { mutableStateOf(state.laptopConfig.pairingToken) }
 
     SofaCard(modifier = Modifier.fillMaxWidth()) {
-        Text("Laptop companion", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Icons.Filled.Laptop, size = 28.dp)
+            Text(
+                "Laptop companion",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
         Text(
             "Run companion/sofa_laptop_companion.py on the laptop, then enter its host/port/token here.",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(4.dp))
         OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host / IP") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = port, onValueChange = { port = it }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Pairing token") }, modifier = Modifier.fillMaxWidth())
@@ -275,33 +329,36 @@ private fun LaptopSettings(viewModel: SettingsViewModel, state: SettingsUiState)
 @Composable
 private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
     var label by remember { mutableStateOf("") }
-    var selectedKey by remember { mutableStateOf(com.rusty.sofa.data.model.DefaultCodingShortcuts.LIST.first().shortcutKey) }
+    var selectedKey by remember { mutableStateOf(DefaultCodingShortcuts.LIST.first().shortcutKey) }
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Coding Mode hotkeys", style = MaterialTheme.typography.titleMedium)
+            Text("Coding Mode hotkeys", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "Each tile sends a named shortcut to the laptop companion daemon - it only ever runs commands from its own safelist.",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(4.dp))
             state.codingShortcuts.forEach { shortcut ->
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    IconBadge(codingIconFor(shortcut.icon), size = 30.dp)
+                    Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(shortcut.label, style = MaterialTheme.typography.bodyLarge)
                         Text(shortcut.shortcutKey, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { viewModel.deleteCodingShortcut(shortcut.id) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                SofaDivider()
             }
             Spacer(Modifier.height(Dimens.gapSmall))
             PillButton(label = "Reset to defaults", onClick = { viewModel.resetCodingShortcuts() })
         }
 
         SofaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Add hotkey", style = MaterialTheme.typography.titleMedium)
+            Text("Add hotkey", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Dimens.gapSmall))
             OutlinedTextField(
                 value = label,
@@ -311,9 +368,9 @@ private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState)
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(Dimens.gapSmall))
-            Text("Daemon shortcut", style = MaterialTheme.typography.labelMedium)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                com.rusty.sofa.data.model.DefaultCodingShortcuts.LIST.map { it.shortcutKey }.distinct().forEach { keyOption ->
+            Text("Daemon shortcut", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                DefaultCodingShortcuts.LIST.map { it.shortcutKey }.distinct().forEach { keyOption ->
                     PillButton(label = keyOption, selected = selectedKey == keyOption, onClick = { selectedKey = keyOption })
                 }
             }
@@ -334,7 +391,7 @@ private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState)
 @Composable
 private fun AutomationSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
     SofaCard(modifier = Modifier.fillMaxWidth()) {
-        Text("Automation rules", style = MaterialTheme.typography.titleMedium)
+        Text("Automation rules", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             "Rules are created via a config import for now; toggle or remove them here.",
             style = MaterialTheme.typography.labelMedium,
@@ -344,14 +401,20 @@ private fun AutomationSettings(viewModel: SettingsViewModel, state: SettingsUiSt
         // SettingsScreen's own vertical scroll, and a lazy list can't be
         // nested inside another scrollable without a bounded height. Rule
         // counts are small (user-authored), so no virtualization is needed.
+        Spacer(Modifier.height(4.dp))
         state.automationRules.forEach { rule ->
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(rule.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = rule.enabled, onCheckedChange = { viewModel.toggleAutomation(rule.id, it) })
+                Switch(
+                    checked = rule.enabled,
+                    onCheckedChange = { viewModel.toggleAutomation(rule.id, it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                )
                 IconButton(onClick = { viewModel.deleteAutomation(rule.id) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            SofaDivider()
         }
         if (state.automationRules.isEmpty()) {
             Text("No rules configured.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -373,6 +436,10 @@ private fun LabeledStepper(label: String, value: Int, step: Int = 1, max: Int = 
 private fun ReminderToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+        )
     }
 }

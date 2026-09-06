@@ -1,7 +1,6 @@
 package com.rusty.sofa.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,23 +12,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Nightlight
-import androidx.compose.material.icons.filled.NoteAlt
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NightlightRound
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -43,14 +47,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.rusty.sofa.data.model.ConnState
 import com.rusty.sofa.data.model.SofaMode
 import com.rusty.sofa.timer.TimerRunState
 import com.rusty.sofa.ui.components.BigActionButton
+import com.rusty.sofa.ui.components.IconBadge
 import com.rusty.sofa.ui.components.SofaCard
+import com.rusty.sofa.ui.components.SofaDivider
 import com.rusty.sofa.ui.components.StatusRow
 import com.rusty.sofa.ui.theme.Dimens
+import com.rusty.sofa.ui.theme.SofaColors
 import com.rusty.sofa.weather.weatherCodeLabel
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -80,7 +88,7 @@ fun HomeScreen(
             .padding(Dimens.screenPadding),
         horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
     ) {
-        // Left: clock/date/weather + status
+        // Left: clock/date/weather + status + current activity
         Column(
             modifier = Modifier
                 .width(230.dp)
@@ -103,11 +111,19 @@ fun HomeScreen(
                 val weather = state.weather
                 if (weather != null) {
                     val temp = if (state.settings.tempUnit == "C") "${weather.tempC.toInt()}°C" else "${weather.tempF.toInt()}°F"
-                    Text(
-                        "$temp · ${weatherCodeLabel(weather.conditionCode)}",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(
+                            weatherIconFor(weather.conditionCode),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            "$temp · ${weatherCodeLabel(weather.conditionCode)}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 } else if (state.settings.weatherLat == null) {
                     Text(
                         "Set location in Settings",
@@ -124,8 +140,8 @@ fun HomeScreen(
                     Icon(
                         if (state.network.online) Icons.Filled.Wifi else Icons.Filled.WifiOff,
                         contentDescription = null,
-                        tint = if (state.network.online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
+                        tint = if (state.network.online) SofaColors.current.success else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp),
                     )
                     Text(
                         if (state.network.online) "Online" else "Offline",
@@ -133,49 +149,41 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.height(6.dp))
+                SofaDivider()
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.BatteryFull, contentDescription = null, modifier = Modifier.size(18.dp))
+                    BatteryIcon(percent = state.batteryPercent, charging = state.charging)
                     Text(
-                        "${state.batteryPercent}%" + if (state.charging) " (charging)" else "",
+                        "${state.batteryPercent}%" + if (state.charging) " · charging" else "",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "Mode: ${state.mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 state.activeRoku?.let {
+                    Spacer(Modifier.height(6.dp))
                     StatusRow("Roku: ${it.displayName}", if (state.mode == SofaMode.TV) ConnState.CONNECTED else ConnState.OFFLINE)
                 }
             }
 
-            SofaCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Now", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                when {
-                    state.timer.runState == TimerRunState.RUNNING -> Text(
-                        "${state.timer.label} running",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    state.nowPlaying?.isPlaying == true -> Text(
-                        "♪ ${state.nowPlaying?.title}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    state.nextAssignmentName != null -> Text(
-                        "Next: ${state.nextAssignmentName}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    else -> Text(
-                        "Nothing active",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                Text("Now", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Dimens.gapSmall))
+                val (nowIcon, nowText) = when {
+                    state.timer.runState == TimerRunState.RUNNING -> Icons.Filled.Timer to "${state.timer.label} running"
+                    state.nowPlaying?.isPlaying == true -> Icons.Filled.MusicNote to "${state.nowPlaying?.title}"
+                    state.nextAssignmentName != null -> Icons.AutoMirrored.Filled.MenuBook to "Next: ${state.nextAssignmentName}"
+                    else -> Icons.Filled.TaskAlt to "Nothing active"
                 }
+                IconBadge(nowIcon, size = 44.dp)
+                Spacer(Modifier.height(Dimens.gapSmall))
+                Text(nowText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
 
@@ -190,55 +198,68 @@ fun HomeScreen(
             ) {
                 BigActionButton(
                     label = "School Mode",
-                    icon = Icons.Filled.MenuBook,
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
                     modifier = Modifier.weight(1f),
+                    accent = MaterialTheme.colorScheme.primaryContainer,
+                    onAccent = MaterialTheme.colorScheme.onPrimaryContainer,
                     onClick = { viewModel.setMode(SofaMode.SCHOOL); onOpenSchool() },
                 )
                 BigActionButton(
                     label = "TV Mode",
                     icon = Icons.Filled.Tv,
                     modifier = Modifier.weight(1f),
+                    accent = MaterialTheme.colorScheme.tertiaryContainer,
+                    onAccent = MaterialTheme.colorScheme.onTertiaryContainer,
                     onClick = { viewModel.setMode(SofaMode.TV); onOpenTv() },
                 )
                 BigActionButton(
                     label = "Coding Mode",
                     icon = Icons.Filled.Code,
                     modifier = Modifier.weight(1f),
+                    accent = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    onAccent = MaterialTheme.colorScheme.primary,
                     onClick = { viewModel.setMode(SofaMode.CODING); onOpenCoding() },
                 )
             }
 
             SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                Text("Quick Controls", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(Dimens.gapSmall))
+                Text("Quick Controls", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Dimens.gapMedium))
                 QuickSliderRow(
                     icon = Icons.Filled.BrightnessMedium,
                     label = "Brightness",
                     value = remember { viewModel.getBrightness() },
                     onChange = { viewModel.setBrightness(it) },
                 )
+                Spacer(Modifier.height(Dimens.gapSmall))
                 QuickSliderRow(
-                    icon = Icons.Filled.VolumeUp,
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
                     label = "Volume",
                     value = remember { viewModel.getVolume() },
                     onChange = { viewModel.setVolume(it) },
                 )
+                Spacer(Modifier.height(Dimens.gapMedium))
+                SofaDivider()
+                Spacer(Modifier.height(Dimens.gapMedium))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
                 ) {
-                    IconButton(onClick = { viewModel.toggleMute() }) {
-                        Icon(
-                            if (viewModel.isMuted()) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                            contentDescription = "Mute",
-                        )
-                    }
-                    IconButton(onClick = { viewModel.toggleNightMode() }) {
-                        Icon(Icons.Filled.Nightlight, contentDescription = "Night mode")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                    }
+                    QuickIconButton(
+                        icon = if (viewModel.isMuted()) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        label = "Mute",
+                        onClick = { viewModel.toggleMute() },
+                    )
+                    QuickIconButton(
+                        icon = Icons.Filled.NightlightRound,
+                        label = "Night",
+                        onClick = { viewModel.toggleNightMode() },
+                    )
+                    QuickIconButton(
+                        icon = Icons.Filled.Settings,
+                        label = "Settings",
+                        onClick = onOpenSettings,
+                    )
                 }
             }
         }
@@ -247,19 +268,79 @@ fun HomeScreen(
 
 @Composable
 private fun QuickSliderRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     value: Float,
     onChange: (Float) -> Unit,
 ) {
     var sliderValue by remember(value) { mutableStateOf(value) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp).weight(1f),
+            )
+            Text(
+                "${(sliderValue * 100).toInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         Slider(
             value = sliderValue,
             onValueChange = { sliderValue = it; onChange(it) },
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary),
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
         )
     }
+}
+
+@Composable
+private fun QuickIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.width(64.dp),
+    ) {
+        com.rusty.sofa.ui.components.RemoteButton(
+            icon = icon,
+            contentDescription = label,
+            size = 44.dp,
+            onClick = onClick,
+        )
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Maps Open-Meteo's WMO weather codes to a representative icon - same code groups as [weatherCodeLabel]. */
+private fun weatherIconFor(code: Int): ImageVector = when (code) {
+    0 -> Icons.Filled.WbSunny
+    1, 2 -> Icons.Filled.CloudQueue
+    3 -> Icons.Filled.Cloud
+    45, 48 -> Icons.Filled.CloudQueue
+    51, 53, 55, 61, 63, 65, 80, 81, 82 -> Icons.Filled.Grain
+    71, 73, 75, 77 -> Icons.Filled.Cloud
+    95, 96, 99 -> Icons.Filled.Thunderstorm
+    else -> Icons.Filled.WbSunny
+}
+
+@Composable
+private fun BatteryIcon(percent: Int, charging: Boolean) {
+    val icon = when {
+        charging -> Icons.Filled.BatteryChargingFull
+        percent <= 15 -> Icons.Filled.BatteryAlert
+        else -> Icons.Filled.BatteryFull
+    }
+    Icon(
+        icon,
+        contentDescription = null,
+        tint = if (percent <= 15 && !charging) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(16.dp),
+    )
 }
