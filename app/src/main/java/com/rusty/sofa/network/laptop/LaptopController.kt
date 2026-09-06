@@ -88,11 +88,13 @@ class RealLaptopController : LaptopController {
     }
 
     override suspend fun send(request: LaptopCommandRequest): Boolean = withContext(Dispatchers.IO) {
-        _connState.value = LaptopConnState.CONNECTING
+        // Connection status is driven solely by the periodic status poll
+        // (refreshStatus), not by individual command results - flipping to
+        // CONNECTING/OFFLINE around every single command made Coding Mode's
+        // hotkeys look like they were disconnecting and reconnecting on
+        // every tap, exactly like the same anti-pattern in RokuController.
         val body = json.encodeToString(request)
-        val result = httpPost("/command", body)
-        _connState.value = if (result != null) LaptopConnState.CONNECTED else LaptopConnState.OFFLINE
-        result != null
+        httpPost("/command", body) != null
     }
 
     override suspend fun refreshStatus(): LaptopStatus? = withContext(Dispatchers.IO) {

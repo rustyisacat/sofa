@@ -2,15 +2,26 @@ package com.rusty.sofa.ui.coding
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Brightness4
+import androidx.compose.material.icons.filled.Brightness7
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Camera
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.VolumeDown
@@ -24,15 +35,27 @@ fun codingIconFor(key: String): ImageVector = when (key) {
     "code" -> Icons.Filled.Code
     "web" -> Icons.Filled.Language
     "folder" -> Icons.Filled.Folder
+    "apps" -> Icons.Filled.Apps
+    "chat" -> Icons.Filled.Chat
+    "music" -> Icons.Filled.MusicNote
     "lock" -> Icons.Filled.Lock
     "camera" -> Icons.Filled.Camera
+    "record" -> Icons.Filled.FiberManualRecord
     "git" -> Icons.Filled.Source
     "build" -> Icons.Filled.Build
     "test" -> Icons.Filled.BugReport
+    "close" -> Icons.Filled.Close
+    "refresh" -> Icons.Filled.Refresh
     "workspace" -> Icons.Filled.Dashboard
+    "play" -> Icons.Filled.PlayArrow
+    "next" -> Icons.Filled.SkipNext
+    "previous" -> Icons.Filled.SkipPrevious
     "volume_off" -> Icons.Filled.VolumeOff
     "volume_down" -> Icons.Filled.VolumeDown
     "volume_up" -> Icons.Filled.VolumeUp
+    "mic_off" -> Icons.Filled.MicOff
+    "brightness_down" -> Icons.Filled.Brightness4
+    "brightness_up" -> Icons.Filled.Brightness7
     "power" -> Icons.Filled.PowerSettingsNew
     else -> Icons.Filled.Apps
 }

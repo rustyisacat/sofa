@@ -124,6 +124,14 @@ without touching the script by editing
 tile in Sofa's Settings > Coding (label + the shortcut name above) so it
 shows up in the Coding Mode grid.
 
+The built-in set (31 tiles) covers apps (terminal, editor, browser, files,
+launcher, Discord, Spotify), system (lock, screenshot, screen recording
+toggle, sleep, a power *menu*), git (status/pull/push), build/test, Hyprland
+workspaces 1-5 and window/config control, media transport, and
+volume/mic/brightness. Deliberately **not** included: one-tap shutdown or
+reboot — `power_menu` opens `wlogout`'s confirmation screen instead, so a
+stray tap on the touch panel can't kill an active session outright.
+
 ## Known limitations (by design, not oversight)
 
 - Roku volume/mute keypresses are sent per ECP spec, but many Roku
