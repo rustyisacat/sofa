@@ -2,6 +2,7 @@ package com.rusty.sofa
 
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -57,11 +58,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Sees every touch anywhere in the app - the simplest reliable way
+        // to know "the user is here" for TriggerType.INACTIVITY, without
+        // wiring a pointerInput modifier into every individual screen.
+        (application as SofaApp).userActivityTracker.markInteraction()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
         // Recovers device status immediately after the Echo Show's screen
         // wakes, rather than waiting for the next periodic refresh.
-        (application as SofaApp).networkStatusMonitor.refresh()
+        val app = application as SofaApp
+        app.networkStatusMonitor.refresh()
+        // Coming back to the foreground (screen wake, app relaunch) counts
+        // as "the user is here" even before their first touch registers.
+        app.userActivityTracker.markInteraction()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

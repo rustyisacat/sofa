@@ -1,7 +1,9 @@
 package com.rusty.sofa.automation
 
 import androidx.test.core.app.ApplicationProvider
+import com.rusty.sofa.data.model.Assignment
 import com.rusty.sofa.data.model.SofaMode
+import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.data.store.SofaDataStore
 import com.rusty.sofa.network.laptop.FakeLaptopController
@@ -11,12 +13,16 @@ import com.rusty.sofa.network.roku.FakeRokuController
 import com.rusty.sofa.network.roku.RokuKeys
 import com.rusty.sofa.smarthome.NoOpSmartHomeController
 import com.rusty.sofa.system.DeviceController
+import com.rusty.sofa.system.UserActivityTracker
 import com.rusty.sofa.timer.InMemoryTimerPersistence
 import com.rusty.sofa.timer.TimerManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,6 +52,8 @@ class AutomationEngineTest {
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
             musicController = FakeMusicController(),
+            userActivityTracker = UserActivityTracker(),
+            schoolRepository = SchoolRepository(store),
         )
         return Triple(engine, automationRepository, rokuController)
     }
@@ -104,6 +112,8 @@ class AutomationEngineTest {
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
             musicController = FakeMusicController(),
+            userActivityTracker = UserActivityTracker(),
+            schoolRepository = SchoolRepository(store),
         )
         automationRepository.upsert(
             AutomationRule(
@@ -136,6 +146,8 @@ class AutomationEngineTest {
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
             musicController = FakeMusicController(),
+            userActivityTracker = UserActivityTracker(),
+            schoolRepository = SchoolRepository(store),
         )
         val rule = AutomationRule(
             id = "r1",
@@ -165,6 +177,8 @@ class AutomationEngineTest {
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
             musicController = musicController,
+            userActivityTracker = UserActivityTracker(),
+            schoolRepository = SchoolRepository(store),
         )
         val rule = AutomationRule(
             id = "r1",
@@ -201,11 +215,112 @@ class AutomationEngineTest {
             smartHomeController = NoOpSmartHomeController(),
             deviceController = DeviceController(context()),
             musicController = FakeMusicController(),
+            userActivityTracker = UserActivityTracker(),
+            schoolRepository = SchoolRepository(store),
         )
 
         SuggestedAutomations.TEMPLATES.forEach { template ->
             engine.runManual(template)
         }
         advanceUntilIdle()
+    }
+
+    @Test
+    fun `inactivity trigger fires once after the configured idle timeout, then resets on interaction`() = runTest {
+        var fakeNow = 0L
+        val tracker = UserActivityTracker(clock = { fakeNow })
+        val store = SofaDataStore(context(), java.util.UUID.randomUUID().toString())
+        val automationRepository = AutomationRepository(store)
+        val settingsRepository = SettingsRepository(store)
+        settingsRepository.updateSettings { it.copy(inactivityTimeoutSeconds = 60) }
+        val engine = AutomationEngine(
+            scope = backgroundScope,
+            repository = automationRepository,
+            settingsRepository = settingsRepository,
+            timerManager = TimerManager(InMemoryTimerPersistence(), backgroundScope),
+            rokuController = FakeRokuController(),
+            laptopController = FakeLaptopController(),
+            smartHomeController = NoOpSmartHomeController(),
+            deviceController = DeviceController(context()),
+            musicController = FakeMusicController(),
+            userActivityTracker = tracker,
+            schoolRepository = SchoolRepository(store),
+        )
+        automationRepository.upsert(
+            AutomationRule(
+                id = "r1",
+                name = "Inactivity nudge",
+                trigger = Trigger(TriggerType.INACTIVITY),
+                actions = listOf(Action(ActionType.DISPLAY_MESSAGE, stringParam = "idle")),
+            ),
+        )
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { engine.displayMessages.collect { messages.add(it) } }
+        runCurrent() // let the collector actually subscribe before anything emits
+
+        // Calling checkInactivity() directly (rather than engine.start() + advanceUntilIdle())
+        // exercises the exact same logic deterministically, without racing the real 20s
+        // tick loop's virtual-time scheduling against a SharedFlow with no replay buffer.
+        fakeNow = 61_000L // past the 60s threshold, tracker's lastInteraction is still 0
+        engine.checkInactivity()
+        runCurrent()
+        assertEquals(listOf("idle"), messages)
+
+        // Still idle on the next check - must not fire again for the same idle stretch.
+        engine.checkInactivity()
+        runCurrent()
+        assertEquals(listOf("idle"), messages)
+
+        // Comes back, goes idle again past the threshold a second time - fires once more.
+        tracker.markInteraction()
+        fakeNow += 61_000L
+        engine.checkInactivity()
+        runCurrent()
+        assertEquals(listOf("idle", "idle"), messages)
+    }
+
+    @Test
+    fun `assignment due soon trigger fires for an assignment inside the window but not one far out`() = runTest {
+        val store = SofaDataStore(context(), java.util.UUID.randomUUID().toString())
+        val automationRepository = AutomationRepository(store)
+        val settingsRepository = SettingsRepository(store)
+        val schoolRepository = SchoolRepository(store)
+        val today = LocalDate.now().toEpochDay()
+        val nowMinutes = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        schoolRepository.upsertAssignment(
+            Assignment(id = "due-soon", name = "Essay", subject = "English", dueDateEpochDay = today, dueTimeMinutes = (nowMinutes + 10).coerceAtMost(23 * 60 + 59)),
+        )
+        schoolRepository.upsertAssignment(
+            Assignment(id = "due-later", name = "Project", subject = "Science", dueDateEpochDay = today + 30, dueTimeMinutes = 0),
+        )
+        val engine = AutomationEngine(
+            scope = backgroundScope,
+            repository = automationRepository,
+            settingsRepository = settingsRepository,
+            timerManager = TimerManager(InMemoryTimerPersistence(), backgroundScope),
+            rokuController = FakeRokuController(),
+            laptopController = FakeLaptopController(),
+            smartHomeController = NoOpSmartHomeController(),
+            deviceController = DeviceController(context()),
+            musicController = FakeMusicController(),
+            userActivityTracker = UserActivityTracker(),
+            schoolRepository = schoolRepository,
+        )
+        automationRepository.upsert(
+            AutomationRule(
+                id = "r1",
+                name = "Due soon nudge",
+                trigger = Trigger(TriggerType.ASSIGNMENT_DUE_SOON),
+                actions = listOf(Action(ActionType.DISPLAY_MESSAGE, stringParam = "due soon")),
+            ),
+        )
+        val messages = mutableListOf<String>()
+        backgroundScope.launch { engine.displayMessages.collect { messages.add(it) } }
+        runCurrent()
+
+        engine.checkAssignmentsDueSoon()
+        runCurrent()
+
+        assertEquals(listOf("due soon"), messages)
     }
 }

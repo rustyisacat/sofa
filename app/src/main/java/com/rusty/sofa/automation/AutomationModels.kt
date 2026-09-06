@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class TriggerType {
     TIME_OF_DAY, ENTER_SCHOOL_MODE, ENTER_TV_MODE, ENTER_CODING_MODE, POMODORO_FINISHED,
-    STUDY_STARTED, STUDY_FINISHED, WATCH_TIMER_FINISHED, INACTIVITY, MANUAL,
+    STUDY_STARTED, STUDY_FINISHED, WATCH_TIMER_FINISHED, INACTIVITY, MANUAL, ASSIGNMENT_DUE_SOON,
 }
 
 @Serializable
@@ -106,6 +106,18 @@ object SuggestedAutomations {
             name = "Notify the laptop when a Pomodoro finishes",
             trigger = Trigger(TriggerType.POMODORO_FINISHED),
             actions = listOf(Action(ActionType.SEND_LAPTOP_MESSAGE, stringParam = "Pomodoro finished - take a break!")),
+        ),
+        AutomationRule(
+            id = "suggested_assignment_due_soon_message",
+            name = "Announce when an assignment is due soon",
+            trigger = Trigger(TriggerType.ASSIGNMENT_DUE_SOON),
+            actions = listOf(Action(ActionType.DISPLAY_MESSAGE, stringParam = "An assignment is due soon!")),
+        ),
+        AutomationRule(
+            id = "suggested_inactivity_dim_screen",
+            name = "Dim the screen when inactive",
+            trigger = Trigger(TriggerType.INACTIVITY),
+            actions = listOf(Action(ActionType.CHANGE_BRIGHTNESS, intParam = 20)),
         ),
     )
 }

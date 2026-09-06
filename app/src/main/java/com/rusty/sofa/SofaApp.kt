@@ -19,6 +19,7 @@ import com.rusty.sofa.network.roku.RokuDiscoveryService
 import com.rusty.sofa.smarthome.NoOpSmartHomeController
 import com.rusty.sofa.system.DeviceController
 import com.rusty.sofa.system.NetworkStatusMonitor
+import com.rusty.sofa.system.UserActivityTracker
 import com.rusty.sofa.timer.DataStoreTimerPersistence
 import com.rusty.sofa.timer.TimerManager
 import com.rusty.sofa.weather.OpenMeteoWeatherProvider
@@ -53,6 +54,7 @@ class SofaApp : Application() {
 
     lateinit var deviceController: DeviceController
         private set
+    val userActivityTracker = UserActivityTracker()
     lateinit var networkStatusMonitor: NetworkStatusMonitor
         private set
     lateinit var timerManager: TimerManager
@@ -101,6 +103,8 @@ class SofaApp : Application() {
             smartHomeController = smartHomeController,
             deviceController = deviceController,
             musicController = musicController,
+            userActivityTracker = userActivityTracker,
+            schoolRepository = schoolRepository,
         )
 
         appScope.launch { timerManager.restore() }

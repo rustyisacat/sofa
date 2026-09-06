@@ -1,6 +1,7 @@
 package com.rusty.sofa.automation
 
 import com.rusty.sofa.data.model.SofaMode
+import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.music.MusicController
 import com.rusty.sofa.network.laptop.LaptopCommand
@@ -9,6 +10,7 @@ import com.rusty.sofa.network.laptop.LaptopController
 import com.rusty.sofa.network.roku.RokuController
 import com.rusty.sofa.smarthome.SmartHomeController
 import com.rusty.sofa.system.DeviceController
+import com.rusty.sofa.system.UserActivityTracker
 import com.rusty.sofa.timer.TimerEvent
 import com.rusty.sofa.timer.TimerKind
 import com.rusty.sofa.timer.TimerManager
@@ -18,7 +20,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 
 /**
  * Minimal trigger/action rule engine. Rules are simple and flat by design
@@ -37,11 +42,28 @@ class AutomationEngine(
     private val smartHomeController: SmartHomeController,
     private val deviceController: DeviceController,
     private val musicController: MusicController,
+    private val userActivityTracker: UserActivityTracker,
+    private val schoolRepository: SchoolRepository,
 ) {
     private val _displayMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val displayMessages: SharedFlow<String> = _displayMessages
 
     private var lastFiredMinute = -1
+
+    // INACTIVITY should fire once per idle stretch, not every 20s the user
+    // stays idle. Identifying "the same stretch" by the interaction
+    // timestamp it started from (rather than a plain fired/not-fired flag
+    // reset whenever idleMillis dips below the threshold) survives the
+    // user returning and going idle again *between* two ticks without
+    // ever being observed mid-return - a flag-based reset would miss that
+    // and never fire again.
+    private var firedForInteractionAt: Long? = null
+
+    // ASSIGNMENT_DUE_SOON should fire once per assignment, not every tick
+    // while it remains within the window - in-memory only (resets on app
+    // restart), same "good enough for a personal dashboard" tradeoff as
+    // lastFiredMinute above.
+    private val dueSoonFiredIds = mutableSetOf<String>()
 
     fun start() {
         scope.launch {
@@ -61,7 +83,36 @@ class AutomationEngine(
                     lastFiredMinute = minuteOfDay
                     fireTimeOfDay(minuteOfDay)
                 }
+                checkInactivity()
+                checkAssignmentsDueSoon()
                 delay(20_000)
+            }
+        }
+    }
+
+    /** Visible for tests - lets a test drive a single check deterministically instead of racing the real 20s tick loop via virtual-time scheduling. */
+    internal suspend fun checkInactivity() {
+        val timeoutMs = settingsRepository.settings.first().inactivityTimeoutSeconds * 1000L
+        if (timeoutMs <= 0) return
+        val lastInteraction = userActivityTracker.lastInteractionMillis
+        if (userActivityTracker.idleMillis() >= timeoutMs && firedForInteractionAt != lastInteraction) {
+            firedForInteractionAt = lastInteraction
+            fire(TriggerType.INACTIVITY)
+        }
+    }
+
+    /** Visible for tests - see [checkInactivity]. */
+    internal suspend fun checkAssignmentsDueSoon() {
+        val now = LocalDateTime.now()
+        val assignments = schoolRepository.assignments.first()
+        assignments.filter { !it.completed && it.id !in dueSoonFiredIds }.forEach { assignment ->
+            val dueAt = LocalDate.ofEpochDay(assignment.dueDateEpochDay)
+                .atStartOfDay()
+                .plusMinutes(assignment.dueTimeMinutes.toLong())
+            val minutesUntilDue = ChronoUnit.MINUTES.between(now, dueAt)
+            if (minutesUntilDue in 0..ASSIGNMENT_DUE_SOON_WINDOW_MINUTES) {
+                dueSoonFiredIds += assignment.id
+                fire(TriggerType.ASSIGNMENT_DUE_SOON)
             }
         }
     }
@@ -121,5 +172,9 @@ class AutomationEngine(
                 MusicControlCommand.PREVIOUS -> musicController.previous()
             }
         }
+    }
+
+    private companion object {
+        const val ASSIGNMENT_DUE_SOON_WINDOW_MINUTES = 30L
     }
 }
