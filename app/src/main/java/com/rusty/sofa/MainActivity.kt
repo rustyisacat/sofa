@@ -13,6 +13,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.rusty.sofa.data.model.ThemeMode
 import com.rusty.sofa.navigation.SofaNavHost
 import com.rusty.sofa.ui.SofaViewModelFactory
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
         // stretches (charging on its dock) - keep the screen from timing
         // out mid-Pomodoro/mid-remote-use while Sofa is in the foreground.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
 
         val app = application as SofaApp
         val factory = SofaViewModelFactory(app)
@@ -58,5 +62,26 @@ class MainActivity : ComponentActivity() {
         // Recovers device status immediately after the Echo Show's screen
         // wakes, rather than waiting for the next periodic refresh.
         (application as SofaApp).networkStatusMonitor.refresh()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The status/nav bars can reappear whenever focus is regained (e.g.
+        // after a system dialog, or the user swiping them back into view) -
+        // re-hiding here is the standard way to keep an always-on kiosk-style
+        // app immersive rather than a one-time onCreate call that only holds
+        // until the first such interruption.
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        // BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE (not the sticky-immersive
+        // legacy flag): a swipe from the edge still reveals the bars
+        // temporarily if truly needed (e.g. Roku pairing over Bluetooth
+        // settings), then they auto-hide again rather than staying up.
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 }
