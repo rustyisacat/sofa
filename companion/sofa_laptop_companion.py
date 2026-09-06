@@ -52,18 +52,27 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "screenshot": ["hyprshot", "-m", "output"],
     "run_build": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && ${SOFA_BUILD_CMD:-echo 'set SOFA_BUILD_CMD in shortcuts.json'}; read -p 'Press enter to close'"],
     "run_test": ["kitty", "-e", "sh", "-c", "cd \"$SOFA_PROJECT_DIR\" && ${SOFA_TEST_CMD:-echo 'set SOFA_TEST_CMD in shortcuts.json'}; read -p 'Press enter to close'"],
-    "workspace_1": ["hyprctl", "dispatch", "workspace", "1"],
-    "workspace_2": ["hyprctl", "dispatch", "workspace", "2"],
-    "workspace_3": ["hyprctl", "dispatch", "workspace", "3"],
-    "workspace_4": ["hyprctl", "dispatch", "workspace", "4"],
-    "workspace_5": ["hyprctl", "dispatch", "workspace", "5"],
-    "workspace_6": ["hyprctl", "dispatch", "workspace", "6"],
-    "workspace_7": ["hyprctl", "dispatch", "workspace", "7"],
-    "workspace_8": ["hyprctl", "dispatch", "workspace", "8"],
-    "workspace_9": ["hyprctl", "dispatch", "workspace", "9"],
-    "workspace_10": ["hyprctl", "dispatch", "workspace", "10"],
-    "app_launcher": ["rofi", "-show", "drun"],
-    "kill_window": ["hyprctl", "dispatch", "killactive"],
+    # This Hyprland build's `hyprctl dispatch` takes a single Lua dispatcher
+    # expression (e.g. `hl.dsp.focus({...})`), not the classic
+    # `dispatch <name> <args>` form - the latter parses as broken Lua and
+    # errors ("')' expected near '1'"). Confirmed directly on this laptop:
+    # `hyprctl dispatch workspace 1` fails, `hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })'`
+    # works. See ~/.config/hypr/hyprland/keybinds.lua for the dispatcher names.
+    "workspace_1": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 1 })"],
+    "workspace_2": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 2 })"],
+    "workspace_3": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 3 })"],
+    "workspace_4": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 4 })"],
+    "workspace_5": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 5 })"],
+    "workspace_6": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 6 })"],
+    "workspace_7": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 7 })"],
+    "workspace_8": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 8 })"],
+    "workspace_9": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 9 })"],
+    "workspace_10": ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 10 })"],
+    # ii's real app launcher is quickshell's search bar (bound to a bare tap
+    # of Super in keybinds.lua) - falls back to fuzzel if quickshell/qs isn't
+    # actually running, same pidof-fallback shape as "lock" above.
+    "app_launcher": ["sh", "-c", 'hyprctl dispatch \'hl.dsp.global("quickshell:searchToggleRelease")\' & pidof qs quickshell fuzzel || fuzzel'],
+    "kill_window": ["hyprctl", "dispatch", "hl.dsp.window.close()"],
     # Same pipeline as ii's own clipboard-history keybind (keybinds.lua),
     # minus its quickshell-toggle branch - this always just opens the picker.
     "clipboard_history": ["sh", "-c", "cliphist list | fuzzel --match-mode fzf --dmenu | cliphist decode | wl-copy"],
@@ -72,7 +81,10 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     # Matches ii's own CTRL+SUPER+R keybind exactly (keybinds.lua).
     "reload_quickshell": ["sh", "-c", "killall ydotool qs quickshell; qs -c ii &"],
     "sleep": ["systemctl", "suspend"],
-    "power_menu": ["wlogout"],
+    # ii's real power menu is quickshell's session overlay (CTRL+ALT+Delete
+    # in keybinds.lua), not bare wlogout - wlogout is only its own fallback
+    # for when quickshell/qs isn't running.
+    "power_menu": ["sh", "-c", 'hyprctl dispatch \'hl.dsp.global("quickshell:sessionToggle")\' & pidof qs quickshell wlogout || wlogout -p layer-shell'],
     "play_pause": ["playerctl", "play-pause"],
     "next_track": ["playerctl", "next"],
     "previous_track": ["playerctl", "previous"],
