@@ -372,7 +372,24 @@ private fun LaptopSettings(viewModel: SettingsViewModel, state: SettingsUiState)
 @Composable
 private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState) {
     var label by remember { mutableStateOf("") }
-    var selectedKey by remember { mutableStateOf(DefaultCodingShortcuts.LIST.first().shortcutKey) }
+    var selectedKey by remember { mutableStateOf("") }
+    var selectedIcon by remember { mutableStateOf("terminal") }
+
+    LaunchedEffect(Unit) { viewModel.loadAvailableLaptopShortcuts() }
+    // The live list (built-ins + anything added via the desktop
+    // sofa_shortcut_manager.py GUI, each with a real icon) is what actually
+    // exists on the paired laptop right now - falls back to the app's own
+    // static defaults only if the laptop hasn't been reached this session,
+    // so this picker never goes empty.
+    val shortcutOptions: List<Triple<String, String, String>> = state.availableLaptopShortcuts
+        .map { Triple(it.key, it.label, it.icon) }
+        .ifEmpty { DefaultCodingShortcuts.LIST.map { Triple(it.shortcutKey, it.label, it.icon) }.distinctBy { it.first } }
+    LaunchedEffect(shortcutOptions) {
+        if (selectedKey.isEmpty() && shortcutOptions.isNotEmpty()) {
+            selectedKey = shortcutOptions.first().first
+            selectedIcon = shortcutOptions.first().third
+        }
+    }
 
     val layoutMode = CodingLayoutMode.fromName(state.settings.codingLayoutMode)
 
@@ -449,18 +466,30 @@ private fun CodingSettings(viewModel: SettingsViewModel, state: SettingsUiState)
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(Dimens.gapSmall))
-            Text("Daemon shortcut", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Daemon shortcut - picking one fills in a label and icon automatically",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                DefaultCodingShortcuts.LIST.map { it.shortcutKey }.distinct().forEach { keyOption ->
-                    PillButton(label = keyOption, selected = selectedKey == keyOption, onClick = { selectedKey = keyOption })
+                shortcutOptions.forEach { (key, optionLabel, icon) ->
+                    PillButton(
+                        label = optionLabel,
+                        selected = selectedKey == key,
+                        onClick = {
+                            selectedKey = key
+                            selectedIcon = icon
+                            if (label.isBlank()) label = optionLabel
+                        },
+                    )
                 }
             }
             Spacer(Modifier.height(Dimens.gapMedium))
             PillButton(
                 label = "Add",
                 onClick = {
-                    if (label.isNotBlank()) {
-                        viewModel.addCodingShortcut(label, selectedKey, "terminal")
+                    if (label.isNotBlank() && selectedKey.isNotEmpty()) {
+                        viewModel.addCodingShortcut(label, selectedKey, selectedIcon)
                         label = ""
                     }
                 },

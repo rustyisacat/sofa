@@ -136,6 +136,40 @@ without touching the script by editing
 tile in Sofa's Settings > Coding (label + the shortcut name above) so it
 shows up in the Coding Mode grid.
 
+Editing `shortcuts.json` by hand works, but `sofa_shortcut_manager.py` is a
+small desktop GUI (GTK4 + libadwaita) that does it for you:
+
+```bash
+python3 companion/sofa_shortcut_manager.py
+```
+
+Two ways to add a tile - **App Shortcut** (search any installed application;
+name and command fill in automatically) or **Custom Tile** (type your own
+name + command) - and either way an icon from Sofa's fixed set is guessed
+from keywords/categories automatically, editable via the dropdown if the
+guess is off. Saves straight into `shortcuts.json`; the daemon re-reads that
+file on every request, so no restart is needed. Installing a `.desktop`
+launcher for it (so it shows up in your app menu) is a one-time:
+
+```bash
+cat > ~/.local/share/applications/sofa-shortcuts.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Sofa Shortcuts
+Comment=Manage Coding Mode shortcuts for the Sofa Echo Show app
+Exec=python3 $(pwd)/companion/sofa_shortcut_manager.py
+Icon=preferences-desktop-keyboard-shortcuts
+Categories=Settings;
+Terminal=false
+EOF
+```
+
+After saving a shortcut this way, use "Add hotkey" in Sofa's Settings >
+Coding to place it on the grid - that picker now fetches the daemon's live
+shortcut list (GET `/shortcuts`, including the icon) instead of only
+knowing about the built-ins, so anything added via the GUI shows up there
+with a label and icon already filled in.
+
 The built-in set (52 tiles) covers apps (terminal, editor, browser, files,
 launcher, Discord, Spotify), system (lock/launcher/power menu — all via
 quickshell's own IPC globals, each falling back to a bare tool if

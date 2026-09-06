@@ -45,6 +45,8 @@ data class LaptopStatus(
 data class LaptopShortcut(
     val key: String,
     val label: String,
+    /** One of Sofa's fixed icon keys (see ui/coding/CodingIcons.kt) - shortcuts created via the desktop sofa_shortcut_manager.py carry a real guess, anything else defaults to "terminal" server-side. */
+    val icon: String = "terminal",
 )
 
 /** Payload the laptop companion daemon pushes *to* Sofa, unsolicited. */

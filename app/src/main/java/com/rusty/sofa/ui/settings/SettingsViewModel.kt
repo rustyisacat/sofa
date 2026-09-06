@@ -20,6 +20,7 @@ import com.rusty.sofa.data.repository.RokuRepository
 import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.network.laptop.LaptopController
+import com.rusty.sofa.network.laptop.LaptopShortcut
 import com.rusty.sofa.network.roku.RokuController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,6 +44,7 @@ data class SettingsUiState(
     val laptopTestResult: String? = null,
     val codingLayoutMessage: String? = null,
     val availableChannels: List<RokuChannel> = emptyList(),
+    val availableLaptopShortcuts: List<LaptopShortcut> = emptyList(),
 )
 
 class SettingsViewModel(
@@ -62,6 +64,12 @@ class SettingsViewModel(
     // set as active on the shared RokuController, which only has a device
     // set once TV Mode has been entered at least once this session.
     private val _availableChannels = MutableStateFlow<List<RokuChannel>>(emptyList())
+    // Same on-demand pattern as _availableChannels - a live fetch of the
+    // daemon's full shortcut safelist (built-ins + anything added via the
+    // desktop sofa_shortcut_manager.py GUI), each carrying the icon key
+    // that GUI guessed, so "Add hotkey" doesn't have to hardcode "terminal"
+    // for everything the way it used to.
+    private val _availableLaptopShortcuts = MutableStateFlow<List<LaptopShortcut>>(emptyList())
 
     private data class GroupA(val settings: AppSettings, val pomodoro: PomodoroConfig, val reminders: ReminderSettings)
     private data class GroupB(val tv: TvSettings, val movie: MovieModeConfig, val laptop: LaptopConfig)
@@ -79,6 +87,7 @@ class SettingsViewModel(
         _laptopTestResult,
         _codingLayoutMessage,
         _availableChannels,
+        _availableLaptopShortcuts,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val a = values[0] as GroupA
@@ -88,6 +97,7 @@ class SettingsViewModel(
         val testResult = values[4] as String?
         val layoutMessage = values[5] as String?
         val availableChannels = values[6] as List<RokuChannel>
+        val availableLaptopShortcuts = values[7] as List<LaptopShortcut>
         SettingsUiState(
             settings = a.settings,
             pomodoroConfig = a.pomodoro,
@@ -102,6 +112,7 @@ class SettingsViewModel(
             laptopTestResult = testResult,
             codingLayoutMessage = layoutMessage,
             availableChannels = availableChannels,
+            availableLaptopShortcuts = availableLaptopShortcuts,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -148,6 +159,9 @@ class SettingsViewModel(
     fun toggleAutomation(id: String, enabled: Boolean) = viewModelScope.launch { automationRepository.setEnabled(id, enabled) }
     fun deleteAutomation(id: String) = viewModelScope.launch { automationRepository.delete(id) }
     fun addSuggestedAutomation(rule: AutomationRule) = viewModelScope.launch { automationRepository.upsert(rule) }
+
+    /** Fetches the daemon's live shortcut list (with icons) for the "Add hotkey" picker. */
+    fun loadAvailableLaptopShortcuts() = viewModelScope.launch { _availableLaptopShortcuts.value = laptopController.listShortcuts() }
 
     fun addCodingShortcut(label: String, shortcutKey: String, icon: String) {
         viewModelScope.launch {

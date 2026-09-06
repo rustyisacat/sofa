@@ -194,26 +194,38 @@ def get_media() -> dict:
     }
 
 
-def load_shortcuts() -> tuple[dict[str, list[str]], dict[str, str], dict[str, str]]:
-    """Returns (shortcuts, env, labels), creating a starter shortcuts.json on first run."""
+def load_shortcuts() -> tuple[dict[str, list[str]], dict[str, str], dict[str, str], dict[str, str]]:
+    """Returns (shortcuts, env, labels, icons), creating a starter shortcuts.json on first run.
+
+    `icons` is a shortcut key -> Sofa icon-key map (see the Android app's
+    `codingIconFor` in CodingIcons.kt for the fixed vocabulary of valid
+    values) - only shortcuts created through the desktop manager GUI
+    (sofa_shortcut_manager.py) carry one; anything else defaults to
+    "terminal" on the Android side when fetched live via GET /shortcuts,
+    same as before this field existed. The 39+ built-in defaults already
+    have correct icons baked into the Android app's own DefaultCodingShortcuts
+    list, so this only matters for shortcuts that aren't already known there.
+    """
     if not SHORTCUTS_FILE.exists():
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         starter = {
             "shortcuts": DEFAULT_SHORTCUTS,
             "env": DEFAULT_SHORTCUT_ENV,
             "labels": {k: k.replace("_", " ").title() for k in DEFAULT_SHORTCUTS},
+            "icons": {},
         }
         SHORTCUTS_FILE.write_text(json.dumps(starter, indent=2))
-        return DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENV, starter["labels"]
+        return DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENV, starter["labels"], {}
     try:
         data = json.loads(SHORTCUTS_FILE.read_text())
     except json.JSONDecodeError:
-        return DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENV, {k: k for k in DEFAULT_SHORTCUTS}
+        return DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENV, {k: k for k in DEFAULT_SHORTCUTS}, {}
     shortcuts = {**DEFAULT_SHORTCUTS, **data.get("shortcuts", {})}
     env = {**DEFAULT_SHORTCUT_ENV, **data.get("env", {})}
     labels = data.get("labels", {})
     labels = {**{k: k.replace("_", " ").title() for k in shortcuts}, **labels}
-    return shortcuts, env, labels
+    icons = data.get("icons", {})
+    return shortcuts, env, labels, icons
 
 
 def run_shortcut(key: str, shortcuts: dict[str, list[str]], env_overrides: dict[str, str]) -> tuple[bool, str]:
@@ -270,7 +282,7 @@ def handle_command(command: str, int_arg: int, string_arg: str) -> tuple[bool, s
     if command == "DISPLAY_MESSAGE":
         return run(["notify-send", "Sofa", string_arg])
     if command == "RUN_SHORTCUT":
-        shortcuts, env, _ = load_shortcuts()
+        shortcuts, env, _, _ = load_shortcuts()
         return run_shortcut(string_arg, shortcuts, env)
     return False, f"unknown command: {command}"
 
@@ -314,8 +326,8 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         if self.path == "/shortcuts":
-            _, _, labels = load_shortcuts()
-            self._send_json(200, [{"key": k, "label": v} for k, v in labels.items()])
+            _, _, labels, icons = load_shortcuts()
+            self._send_json(200, [{"key": k, "label": v, "icon": icons.get(k, "terminal")} for k, v in labels.items()])
             return
         self._send_json(404, {"error": "not found"})
 
