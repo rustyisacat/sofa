@@ -88,12 +88,18 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     # until then this just notifies instead of guessing at one.
     "play_playlist": [
         "sh", "-c",
+        # `spotify --uri=...` only reliably works when the client isn't
+        # already running - with an existing instance it just raises the
+        # window instead of switching context (confirmed live: it left
+        # Liked Songs playing and only toggled play/pause). MPRIS's OpenUri,
+        # via `playerctl open`, is what actually swaps the playing context.
         '[ -z "$SOFA_SPOTIFY_PLAYLIST_URI" ] && notify-send Sofa "Set SOFA_SPOTIFY_PLAYLIST_URI in shortcuts.json" && exit 0; '
-        'spotify --uri="$SOFA_SPOTIFY_PLAYLIST_URI" & '
-        # Retry for a few seconds: a cold-started Spotify's MPRIS interface
-        # isn't available the instant the process launches, so a single
-        # immediate playerctl call would silently no-op.
+        'playerctl -p spotify open "$SOFA_SPOTIFY_PLAYLIST_URI" 2>/dev/null || { '
+        "spotify & "
         "for i in 1 2 3 4 5 6 7 8; do "
+        'sleep 1; playerctl -p spotify open "$SOFA_SPOTIFY_PLAYLIST_URI" 2>/dev/null && break; '
+        "done; }; "
+        "for i in 1 2 3 4 5; do "
         'sleep 1; playerctl -p spotify shuffle On 2>/dev/null && break; '
         "done; "
         "playerctl -p spotify play 2>/dev/null",
