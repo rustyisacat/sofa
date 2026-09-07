@@ -3,7 +3,9 @@ package com.rusty.sofa
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Intent
 import android.os.Build
+import androidx.core.content.ContextCompat
 import com.rusty.sofa.automation.AutomationEngine
 import com.rusty.sofa.automation.AutomationRepository
 import com.rusty.sofa.data.model.CodingLayoutMode
@@ -13,6 +15,7 @@ import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.data.store.SofaDataStore
 import com.rusty.sofa.music.AndroidMusicController
+import com.rusty.sofa.network.laptop.LaptopListenerService
 import com.rusty.sofa.network.laptop.RealLaptopController
 import com.rusty.sofa.network.roku.RealRokuController
 import com.rusty.sofa.network.roku.RokuDiscoveryService
@@ -116,6 +119,16 @@ class SofaApp : Application() {
             val config = settingsRepository.laptopConfig.first()
             if (config.host.isNotBlank()) {
                 laptopController.configure(config.host, config.port, config.pairingToken)
+            }
+            // Reverse channel (laptop -> Sofa): now-playing pushes and the
+            // desktop GUI's automation rule builder both land here. The
+            // service was declared in the manifest but never actually
+            // started - nothing sent this way ever arrived until now.
+            if (config.pairingToken.isNotBlank()) {
+                val intent = Intent(this@SofaApp, LaptopListenerService::class.java)
+                    .putExtra(LaptopListenerService.EXTRA_PORT, LaptopListenerService.DEFAULT_PORT)
+                    .putExtra(LaptopListenerService.EXTRA_TOKEN, config.pairingToken)
+                ContextCompat.startForegroundService(this@SofaApp, intent)
             }
         }
         appScope.launch {
