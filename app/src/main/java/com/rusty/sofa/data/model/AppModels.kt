@@ -30,6 +30,10 @@ data class AppSettings(
     // used only to render a WIFI: QR code on Home for guests to scan.
     val wifiSsid: String = "",
     val wifiPassword: String = "",
+    // Free-text reminder of what each LM Studio model is for, keyed by the
+    // model's laptop-daemon shortcut key (see ui/lmstudio/LmStudioModels.kt) -
+    // purely a Sofa-side note, never sent to the laptop.
+    val lmStudioNotes: Map<String, String> = emptyMap(),
 )
 
 @Serializable

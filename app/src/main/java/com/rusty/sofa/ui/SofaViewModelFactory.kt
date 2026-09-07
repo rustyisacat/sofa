@@ -7,6 +7,7 @@ import com.rusty.sofa.SofaApp
 import com.rusty.sofa.ui.ambient.AmbientViewModel
 import com.rusty.sofa.ui.coding.CodingViewModel
 import com.rusty.sofa.ui.home.HomeViewModel
+import com.rusty.sofa.ui.lmstudio.LmStudioViewModel
 import com.rusty.sofa.ui.school.SchoolViewModel
 import com.rusty.sofa.ui.settings.SettingsViewModel
 import com.rusty.sofa.ui.tv.TvViewModel
@@ -61,6 +62,10 @@ class SofaViewModelFactory(val app: SofaApp) : ViewModelProvider.Factory {
                 settingsRepository = app.settingsRepository,
                 weatherProvider = app.weatherProvider,
                 musicController = app.musicController,
+            ) as T
+            LmStudioViewModel::class.java -> LmStudioViewModel(
+                settingsRepository = app.settingsRepository,
+                laptopController = app.laptopController,
             ) as T
             else -> throw IllegalArgumentException("Unknown ViewModel: $modelClass")
         }

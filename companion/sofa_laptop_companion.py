@@ -142,6 +142,16 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "screen_translate": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:screenTranslate")'],
     # Not a quickshell toggle - hyprpicker is its own standalone tool (SUPER+SHIFT+C).
     "color_picker": ["hyprpicker", "-a"],
+    # LM Studio model loads - fire-and-forget like run_build/run_test above,
+    # since a load can take a while and the daemon shouldn't block waiting
+    # on it. Keys are matched by Sofa's LmStudioModels.kt on the Android
+    # side - if you rename/add/remove a model here, update that list too.
+    "lmstudio_load_qwen3_4b_2507": ["lms", "load", "qwen/qwen3-4b-2507", "--gpu", "1", "--context-length", "4096"],
+    "lmstudio_load_qwen3_vl_4b": ["lms", "load", "qwen/qwen3-vl-4b", "--gpu", "1", "--context-length", "4096"],
+    "lmstudio_load_qwen35_4b_uncensored": ["lms", "load", "qwen3.5-4b-uncensored-hauhaucs-aggressive", "--gpu", "1", "--context-length", "8192"],
+    "lmstudio_load_gemma_4_e4b": ["lms", "load", "google/gemma-4-e4b", "--gpu", "1", "--context-length", "8192"],
+    "lmstudio_load_qwen35_9b": ["lms", "load", "qwen/qwen3.5-9b", "--gpu", "1", "--context-length", "8192"],
+    "lmstudio_unload_all": ["lms", "unload", "--all"],
 }
 
 # Values substituted into DEFAULT_SHORTCUTS' git/build/test commands above,

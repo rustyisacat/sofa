@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -57,7 +58,7 @@ import com.rusty.sofa.ui.components.rememberPressScale
 import com.rusty.sofa.ui.theme.Dimens
 
 @Composable
-fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings: () -> Unit) {
+fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenLmStudio: () -> Unit) {
     val state by viewModel.uiState.collectAsState()
     val edit by viewModel.editState.collectAsState()
     val lastRun by viewModel.lastRunMessage.collectAsState()
@@ -93,6 +94,7 @@ fun CodingScreen(viewModel: CodingViewModel, onBack: () -> Unit, onOpenSettings:
                         tint = if (edit.editMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton(onClick = onOpenLmStudio) { Icon(Icons.Filled.Memory, contentDescription = "LM Studio") }
                 IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
             }
             Text(

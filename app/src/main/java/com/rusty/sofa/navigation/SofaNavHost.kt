@@ -16,6 +16,8 @@ import com.rusty.sofa.ui.coding.CodingScreen
 import com.rusty.sofa.ui.coding.CodingViewModel
 import com.rusty.sofa.ui.home.HomeScreen
 import com.rusty.sofa.ui.home.HomeViewModel
+import com.rusty.sofa.ui.lmstudio.LmStudioScreen
+import com.rusty.sofa.ui.lmstudio.LmStudioViewModel
 import com.rusty.sofa.ui.school.SchoolScreen
 import com.rusty.sofa.ui.school.SchoolViewModel
 import com.rusty.sofa.ui.settings.SettingsScreen
@@ -32,6 +34,7 @@ object Routes {
     const val CODING = "coding"
     const val SETTINGS = "settings"
     const val AMBIENT = "ambient"
+    const val LMSTUDIO = "lmstudio"
 }
 
 @Composable
@@ -79,7 +82,12 @@ fun SofaNavHost(factory: SofaViewModelFactory, navController: NavHostController 
                 viewModel = vm,
                 onBack = { navController.popBackStack() },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenLmStudio = { navController.navigate(Routes.LMSTUDIO) },
             )
+        }
+        composable(Routes.LMSTUDIO) {
+            val vm: LmStudioViewModel = viewModel(factory = factory)
+            LmStudioScreen(viewModel = vm, onBack = { navController.popBackStack() })
         }
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = factory)
