@@ -20,5 +20,7 @@ object LmStudioModels {
         LmStudioModelDef("lmstudio_load_qwen35_4b_uncensored", "Qwen3.5 4B Uncensored Aggressive"),
         LmStudioModelDef("lmstudio_load_gemma_4_e4b", "Gemma 4 E4B"),
         LmStudioModelDef("lmstudio_load_qwen35_9b", "Qwen3.5 9B"),
+        LmStudioModelDef("lmstudio_load_lfm2_700m", "LFM2 700M"),
+        LmStudioModelDef("lmstudio_load_lfm2_5_1_2b", "LFM2.5 1.2B"),
     )
 }

@@ -157,6 +157,8 @@ LMSTUDIO_MODELS: dict[str, list[str]] = {
     "lmstudio_load_qwen35_4b_uncensored": ["lms", "load", "qwen3.5-4b-uncensored-hauhaucs-aggressive", "--gpu", "1", "--context-length", "8192"],
     "lmstudio_load_gemma_4_e4b": ["lms", "load", "google/gemma-4-e4b", "--gpu", "1", "--context-length", "8192"],
     "lmstudio_load_qwen35_9b": ["lms", "load", "qwen/qwen3.5-9b", "--gpu", "1", "--context-length", "8192"],
+    "lmstudio_load_lfm2_700m": ["lms", "load", "liquid/lfm2-700m", "--gpu", "1", "--context-length", "4096"],
+    "lmstudio_load_lfm2_5_1_2b": ["lms", "load", "liquid/lfm2.5-1.2b", "--gpu", "1", "--context-length", "4096"],
 }
 LMSTUDIO_UNLOAD_ALL_CMD = ["lms", "unload", "--all"]
 
