@@ -19,6 +19,7 @@ import com.rusty.sofa.timer.TimerState
 import com.rusty.sofa.weather.HourlyForecast
 import com.rusty.sofa.weather.WeatherNow
 import com.rusty.sofa.weather.WeatherProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -99,29 +100,54 @@ class HomeViewModel(
 
     init {
         refreshDeviceStatus()
-        refreshWeather()
         musicController.refresh()
+        viewModelScope.launch {
+            // A single fetch-once-at-init with no retry meant any transient
+            // failure - network not back up yet right after the screen
+            // wakes from sleep, a brief DNS hiccup - stranded weather blank
+            // for the rest of this process's life, since nothing else ever
+            // called refreshWeather() again. Reproduced live: cold-launched
+            // right after waking the device, weather never recovered even
+            // minutes later despite the API and network both working fine
+            // moments after (confirmed via curl on-device). Sofa runs for
+            // days at a time, so this needed real retry, not a one-shot
+            // fetch: retry quickly while there's no weather yet, then just
+            // refresh periodically for freshness once it's working.
+            while (true) {
+                val fetched = fetchWeatherOnce()
+                delay(if (fetched) 30 * 60_000L else 2 * 60_000L)
+            }
+        }
     }
 
     fun refreshDeviceStatus() {
         networkStatusMonitor.refresh()
     }
 
-    fun refreshWeather() {
+    /** Returns whether this attempt actually got fresh data - a failed
+     * attempt leaves the last known-good weather in place rather than
+     * wiping it to null, so a brief outage doesn't blank out otherwise
+     * still-reasonable data. */
+    private suspend fun fetchWeatherOnce(): Boolean {
         // uiState.value can't be trusted here: it's a stateIn-backed flow
         // seeded with a default HomeUiState() until the upstream combine
         // actually emits, which hasn't happened yet when this runs from
         // init{} - reading it synchronously always saw null lat/lon and
         // silently no-opped, so weather never loaded on a fresh launch.
         // Read the settings straight from the repository instead.
-        viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            val lat = settings.weatherLat
-            val lon = settings.weatherLon
-            if (lat == null || lon == null) return@launch
-            launch { _weather.value = weatherProvider.current(lat, lon) }
-            launch { _forecast.value = weatherProvider.forecast(lat, lon) ?: emptyList() }
-        }
+        val settings = settingsRepository.settings.first()
+        val lat = settings.weatherLat
+        val lon = settings.weatherLon
+        if (lat == null || lon == null) return false
+        val weather = weatherProvider.current(lat, lon)
+        if (weather != null) _weather.value = weather
+        val forecast = weatherProvider.forecast(lat, lon)
+        if (forecast != null) _forecast.value = forecast
+        return weather != null
+    }
+
+    fun refreshWeather() {
+        viewModelScope.launch { fetchWeatherOnce() }
     }
 
     fun setMode(mode: SofaMode) {

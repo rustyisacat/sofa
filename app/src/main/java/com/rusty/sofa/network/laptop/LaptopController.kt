@@ -29,6 +29,8 @@ interface LaptopController {
     /** Blocks (well beyond the normal 2.5s command timeout) until the laptop reports the model actually finished loading or failed. */
     suspend fun loadLmStudioModel(key: String): Pair<Boolean, String>
     suspend fun unloadAllLmStudioModels(): Pair<Boolean, String>
+    /** Keys (from LmStudioModels.ALL) the laptop reports as currently loaded, straight from `lms ps` - not just "the last thing we tapped." */
+    suspend fun fetchLoadedLmStudioKeys(): List<String>
 }
 
 class RealLaptopController : LaptopController {
@@ -157,6 +159,11 @@ class RealLaptopController : LaptopController {
         val body = json.encodeToString(LaptopCommandRequest(LaptopCommand.UNLOAD_ALL_LM_MODELS))
         httpPostForResult("/command", body, readTimeoutMs = 35_000)
     }
+
+    override suspend fun fetchLoadedLmStudioKeys(): List<String> = withContext(Dispatchers.IO) {
+        val raw = httpGet("/lmstudio/status") ?: return@withContext emptyList()
+        runCatching { json.decodeFromString(LmStudioStatus.serializer(), raw) }.getOrNull()?.loadedKeys ?: emptyList()
+    }
 }
 
 class FakeLaptopController : LaptopController {
@@ -204,4 +211,7 @@ class FakeLaptopController : LaptopController {
         lmStudioUnloadAllCalled = true
         return lmStudioUnloadAllResult
     }
+
+    var loadedLmStudioKeys: List<String> = emptyList()
+    override suspend fun fetchLoadedLmStudioKeys(): List<String> = loadedLmStudioKeys
 }

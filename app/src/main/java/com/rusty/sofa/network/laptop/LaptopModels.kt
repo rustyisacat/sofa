@@ -54,6 +54,12 @@ data class LaptopShortcut(
     val icon: String = "terminal",
 )
 
+/** Body of GET /lmstudio/status - which of LmStudioModels.ALL's keys `lms ps` reports as currently loaded. */
+@Serializable
+data class LmStudioStatus(
+    val loadedKeys: List<String> = emptyList(),
+)
+
 /** Body of POST /command's response - `message` carries the real stdout/stderr/error text even on failure (HTTP 500), which a plain success/fail Boolean would throw away. */
 @Serializable
 data class LaptopCommandResponse(

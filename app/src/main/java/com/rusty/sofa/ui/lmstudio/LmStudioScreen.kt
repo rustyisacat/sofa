@@ -1,5 +1,6 @@
 package com.rusty.sofa.ui.lmstudio
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.Button
@@ -75,6 +78,7 @@ fun LmStudioScreen(viewModel: LmStudioViewModel, onBack: () -> Unit) {
                     model = model,
                     note = state.notes[model.key].orEmpty(),
                     loading = state.busyKey == model.key,
+                    loaded = model.key in state.loadedKeys,
                     enabled = !state.busy,
                     onLoad = { viewModel.load(model) },
                     onNoteChange = { viewModel.updateNote(model.key, it) },
@@ -89,6 +93,7 @@ private fun LmStudioModelRow(
     model: LmStudioModelDef,
     note: String,
     loading: Boolean,
+    loaded: Boolean,
     enabled: Boolean,
     onLoad: () -> Unit,
     onNoteChange: (String) -> Unit,
@@ -116,12 +121,23 @@ private fun LmStudioModelRow(
 
     SofaCard(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                model.label,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                Text(
+                    model.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (loaded) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(SofaColors.current.success, CircleShape),
+                        )
+                        Text("Loaded", style = MaterialTheme.typography.labelSmall, color = SofaColors.current.success)
+                    }
+                }
+            }
             Button(onClick = onLoad, enabled = enabled) { Text(if (loading) "Loading…" else "Load") }
         }
         Spacer(Modifier.height(Dimens.gapSmall))

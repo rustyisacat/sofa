@@ -230,6 +230,28 @@ def run_lmstudio_unload_all() -> tuple[bool, str]:
     return ok, message
 
 
+def list_loaded_lmstudio_keys() -> list[str]:
+    """Which of Sofa's known model keys `lms` currently reports loaded, so
+    the LM Studio screen can show real status instead of only reacting at
+    the moment you tap Load/Unload. `lms ps --json` can print a one-time
+    "Waking up LM Studio service..." line before the JSON on a cold call
+    (confirmed live) - find the JSON array by its opening bracket rather
+    than assuming stdout is pure JSON.
+    """
+    ok, out = run(["lms", "ps", "--json"], timeout=15)
+    if not ok:
+        return []
+    start = out.find("[")
+    if start == -1:
+        return []
+    try:
+        loaded = json.loads(out[start:])
+    except json.JSONDecodeError:
+        return []
+    loaded_paths = {entry.get("path") or entry.get("identifier") for entry in loaded}
+    return [key for key, argv in LMSTUDIO_MODELS.items() if argv[2] in loaded_paths]
+
+
 def get_volume_percent() -> int:
     ok, out = run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"])
     if not ok:
@@ -398,6 +420,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/shortcuts":
             _, _, labels, icons = load_shortcuts()
             self._send_json(200, [{"key": k, "label": v, "icon": icons.get(k, "terminal")} for k, v in labels.items()])
+            return
+        if self.path == "/lmstudio/status":
+            self._send_json(200, {"loadedKeys": list_loaded_lmstudio_keys()})
             return
         self._send_json(404, {"error": "not found"})
 
