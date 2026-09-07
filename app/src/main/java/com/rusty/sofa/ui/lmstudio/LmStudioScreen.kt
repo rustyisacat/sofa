@@ -46,18 +46,23 @@ fun LmStudioScreen(viewModel: LmStudioViewModel, onBack: () -> Unit) {
         Text(
             state.lastMessage.orEmpty(),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = when (state.lastResult) {
+                LmStudioResult.SUCCESS -> SofaColors.current.success
+                LmStudioResult.FAILURE -> SofaColors.current.danger
+                LmStudioResult.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
             minLines = 1,
         )
         Spacer(Modifier.height(Dimens.gapSmall))
         OutlinedButton(
             onClick = { viewModel.unloadAll() },
+            enabled = !state.busy,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = SofaColors.current.danger),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
                 Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, modifier = Modifier.height(18.dp))
-                Text("Unload All Models")
+                Text(if (state.busyKey == LmStudioModels.UNLOAD_ALL_KEY) "Unloading…" else "Unload All Models")
             }
         }
         Spacer(Modifier.height(Dimens.gapMedium))
@@ -69,6 +74,8 @@ fun LmStudioScreen(viewModel: LmStudioViewModel, onBack: () -> Unit) {
                 LmStudioModelRow(
                     model = model,
                     note = state.notes[model.key].orEmpty(),
+                    loading = state.busyKey == model.key,
+                    enabled = !state.busy,
                     onLoad = { viewModel.load(model) },
                     onNoteChange = { viewModel.updateNote(model.key, it) },
                 )
@@ -81,10 +88,22 @@ fun LmStudioScreen(viewModel: LmStudioViewModel, onBack: () -> Unit) {
 private fun LmStudioModelRow(
     model: LmStudioModelDef,
     note: String,
+    loading: Boolean,
+    enabled: Boolean,
     onLoad: () -> Unit,
     onNoteChange: (String) -> Unit,
 ) {
     var noteText by remember(model.key) { mutableStateOf(note) }
+    // remember(model.key) only re-seeds noteText if the key itself changes -
+    // it won't pick up `note` arriving late from settingsRepository.settings'
+    // first real emission (a beat after this row's first composition, same
+    // race as HomeViewModel's weather bug). Sync from upstream until the
+    // user actually starts typing, so a screen opened right after a save
+    // shows the real note instead of a blank field.
+    var userEdited by remember(model.key) { mutableStateOf(false) }
+    LaunchedEffect(note) {
+        if (!userEdited) noteText = note
+    }
 
     // Debounced save: writing to DataStore on every keystroke would be
     // wasteful and can visibly lag typing on this device - wait for a short
@@ -103,12 +122,12 @@ private fun LmStudioModelRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = onLoad) { Text("Load") }
+            Button(onClick = onLoad, enabled = enabled) { Text(if (loading) "Loading…" else "Load") }
         }
         Spacer(Modifier.height(Dimens.gapSmall))
         OutlinedTextField(
             value = noteText,
-            onValueChange = { noteText = it },
+            onValueChange = { noteText = it; userEdited = true },
             placeholder = { Text("What's this model for?", style = MaterialTheme.typography.bodySmall) },
             textStyle = MaterialTheme.typography.bodySmall,
             singleLine = true,

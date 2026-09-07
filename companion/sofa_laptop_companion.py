@@ -142,17 +142,22 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "screen_translate": ["hyprctl", "dispatch", 'hl.dsp.global("quickshell:screenTranslate")'],
     # Not a quickshell toggle - hyprpicker is its own standalone tool (SUPER+SHIFT+C).
     "color_picker": ["hyprpicker", "-a"],
-    # LM Studio model loads - fire-and-forget like run_build/run_test above,
-    # since a load can take a while and the daemon shouldn't block waiting
-    # on it. Keys are matched by Sofa's LmStudioModels.kt on the Android
-    # side - if you rename/add/remove a model here, update that list too.
+}
+
+# LM Studio model loads - handled through their own dedicated LOAD_LM_MODEL /
+# UNLOAD_ALL_LM_MODELS commands (not RUN_SHORTCUT) because these need to
+# actually block until `lms` finishes and report the real result, not the
+# fire-and-forget Popen every other shortcut uses. Keys are matched by
+# Sofa's LmStudioModels.kt on the Android side - if you rename/add/remove a
+# model here, update that list too.
+LMSTUDIO_MODELS: dict[str, list[str]] = {
     "lmstudio_load_qwen3_4b_2507": ["lms", "load", "qwen/qwen3-4b-2507", "--gpu", "1", "--context-length", "4096"],
     "lmstudio_load_qwen3_vl_4b": ["lms", "load", "qwen/qwen3-vl-4b", "--gpu", "1", "--context-length", "4096"],
     "lmstudio_load_qwen35_4b_uncensored": ["lms", "load", "qwen3.5-4b-uncensored-hauhaucs-aggressive", "--gpu", "1", "--context-length", "8192"],
     "lmstudio_load_gemma_4_e4b": ["lms", "load", "google/gemma-4-e4b", "--gpu", "1", "--context-length", "8192"],
     "lmstudio_load_qwen35_9b": ["lms", "load", "qwen/qwen3.5-9b", "--gpu", "1", "--context-length", "8192"],
-    "lmstudio_unload_all": ["lms", "unload", "--all"],
 }
+LMSTUDIO_UNLOAD_ALL_CMD = ["lms", "unload", "--all"]
 
 # Values substituted into DEFAULT_SHORTCUTS' git/build/test commands above,
 # themselves editable via shortcuts.json's "env" object.
@@ -164,14 +169,46 @@ DEFAULT_SHORTCUT_ENV = {
 }
 
 
-def run(cmd: list[str]) -> tuple[bool, str]:
+def run(cmd: list[str], timeout: int = 5) -> tuple[bool, str]:
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return result.returncode == 0, (result.stdout or result.stderr).strip()
     except FileNotFoundError:
         return False, f"{cmd[0]} not installed"
     except subprocess.TimeoutExpired:
         return False, "timed out"
+
+
+def notify(title: str, message: str) -> None:
+    run(["notify-send", title, message])
+
+
+def run_lmstudio_load(key: str) -> tuple[bool, str]:
+    """Blocks until `lms load` actually finishes (up to 3 minutes - a big
+    model's first load can be slow) so both the desktop notification and the
+    HTTP response Sofa is waiting on reflect what really happened, not just
+    that the request was received."""
+    argv = LMSTUDIO_MODELS.get(key)
+    if argv is None:
+        message = f"unknown model: {key}"
+        notify("Sofa — Load Failed", message)
+        return False, message
+    label = key.removeprefix("lmstudio_load_").replace("_", " ")
+    ok, message = run(argv, timeout=180)
+    notify(
+        "Sofa" if ok else "Sofa — Load Failed",
+        f"Loaded {label}" if ok else f"Failed to load {label}: {message[:200]}",
+    )
+    return ok, message
+
+
+def run_lmstudio_unload_all() -> tuple[bool, str]:
+    ok, message = run(LMSTUDIO_UNLOAD_ALL_CMD, timeout=30)
+    notify(
+        "Sofa" if ok else "Sofa — Unload Failed",
+        "All models unloaded" if ok else f"Unload failed: {message[:200]}",
+    )
+    return ok, message
 
 
 def get_volume_percent() -> int:
@@ -294,6 +331,10 @@ def handle_command(command: str, int_arg: int, string_arg: str) -> tuple[bool, s
     if command == "RUN_SHORTCUT":
         shortcuts, env, _, _ = load_shortcuts()
         return run_shortcut(string_arg, shortcuts, env)
+    if command == "LOAD_LM_MODEL":
+        return run_lmstudio_load(string_arg)
+    if command == "UNLOAD_ALL_LM_MODELS":
+        return run_lmstudio_unload_all()
     return False, f"unknown command: {command}"
 
 

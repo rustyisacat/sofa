@@ -26,6 +26,9 @@ interface LaptopController {
     suspend fun refreshStatus(): LaptopStatus?
     suspend fun testConnection(): Boolean
     suspend fun listShortcuts(): List<LaptopShortcut>
+    /** Blocks (well beyond the normal 2.5s command timeout) until the laptop reports the model actually finished loading or failed. */
+    suspend fun loadLmStudioModel(key: String): Pair<Boolean, String>
+    suspend fun unloadAllLmStudioModels(): Pair<Boolean, String>
 }
 
 class RealLaptopController : LaptopController {
@@ -64,6 +67,37 @@ class RealLaptopController : LaptopController {
             if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().readText() else null
         } catch (e: IOException) {
             null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
+     * Like httpPost, but reads the response body regardless of status code
+     * (handle_command reports failure as HTTP 500 with a real JSON message -
+     * the plain httpPost above discards that body entirely) and accepts a
+     * longer read timeout for commands the daemon blocks on, like an LM
+     * Studio model load.
+     */
+    private fun httpPostForResult(path: String, body: String, readTimeoutMs: Int): Pair<Boolean, String> {
+        if (host.isBlank()) return false to "laptop not configured"
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("${baseUrl()}$path").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 3000
+                readTimeout = readTimeoutMs
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText()
+            val parsed = raw?.let { runCatching { json.decodeFromString(LaptopCommandResponse.serializer(), it) }.getOrNull() }
+            (parsed?.ok ?: false) to (parsed?.message ?: "no response from laptop")
+        } catch (e: IOException) {
+            false to "could not reach laptop"
         } finally {
             conn?.disconnect()
         }
@@ -113,6 +147,16 @@ class RealLaptopController : LaptopController {
         val raw = httpGet("/shortcuts") ?: return@withContext emptyList()
         runCatching { json.decodeFromString(ListSerializer(LaptopShortcut.serializer()), raw) }.getOrDefault(emptyList())
     }
+
+    override suspend fun loadLmStudioModel(key: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(LaptopCommandRequest(LaptopCommand.LOAD_LM_MODEL, stringArg = key))
+        httpPostForResult("/command", body, readTimeoutMs = 180_000)
+    }
+
+    override suspend fun unloadAllLmStudioModels(): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(LaptopCommandRequest(LaptopCommand.UNLOAD_ALL_LM_MODELS))
+        httpPostForResult("/command", body, readTimeoutMs = 35_000)
+    }
 }
 
 class FakeLaptopController : LaptopController {
@@ -146,4 +190,18 @@ class FakeLaptopController : LaptopController {
 
     var shortcuts: List<LaptopShortcut> = emptyList()
     override suspend fun listShortcuts(): List<LaptopShortcut> = shortcuts
+
+    var lmStudioLoadResult: Pair<Boolean, String> = true to "loaded"
+    val lmStudioLoadRequests = mutableListOf<String>()
+    override suspend fun loadLmStudioModel(key: String): Pair<Boolean, String> {
+        lmStudioLoadRequests.add(key)
+        return lmStudioLoadResult
+    }
+
+    var lmStudioUnloadAllResult: Pair<Boolean, String> = true to "unloaded"
+    var lmStudioUnloadAllCalled = false
+    override suspend fun unloadAllLmStudioModels(): Pair<Boolean, String> {
+        lmStudioUnloadAllCalled = true
+        return lmStudioUnloadAllResult
+    }
 }

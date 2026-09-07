@@ -12,10 +12,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class LmStudioResult { NONE, SUCCESS, FAILURE }
+
 data class LmStudioUiState(
     val notes: Map<String, String> = emptyMap(),
     val lastMessage: String? = null,
-)
+    val lastResult: LmStudioResult = LmStudioResult.NONE,
+    /** Non-null while a load/unload is in flight - the key being loaded, or UNLOAD_ALL_KEY. Used to disable the grid so a second tap can't fire a concurrent `lms` call while one is already running. */
+    val busyKey: String? = null,
+) {
+    val busy: Boolean get() = busyKey != null
+}
 
 class LmStudioViewModel(
     private val settingsRepository: SettingsRepository,
@@ -23,24 +30,43 @@ class LmStudioViewModel(
 ) : ViewModel() {
 
     private val _lastMessage = MutableStateFlow<String?>(null)
+    private val _lastResult = MutableStateFlow(LmStudioResult.NONE)
+    private val _busyKey = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<LmStudioUiState> = combine(
         settingsRepository.settings.map { it.lmStudioNotes },
-        _lastMessage,
-    ) { notes, lastMessage -> LmStudioUiState(notes = notes, lastMessage = lastMessage) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LmStudioUiState())
+        combine(_lastMessage, _lastResult, _busyKey) { message, result, busyKey -> Triple(message, result, busyKey) },
+    ) { notes, (message, result, busyKey) ->
+        LmStudioUiState(notes = notes, lastMessage = message, lastResult = result, busyKey = busyKey)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LmStudioUiState())
 
     fun load(model: LmStudioModelDef) {
+        if (_busyKey.value != null) return
         viewModelScope.launch {
-            val ok = laptopController.runShortcut(model.key)
-            _lastMessage.value = if (ok) "Loading ${model.label}…" else "Failed to reach laptop"
+            _busyKey.value = model.key
+            _lastResult.value = LmStudioResult.NONE
+            _lastMessage.value = "Loading ${model.label}…"
+            val (ok, message) = laptopController.loadLmStudioModel(model.key)
+            _lastResult.value = if (ok) LmStudioResult.SUCCESS else LmStudioResult.FAILURE
+            _lastMessage.value = if (ok) {
+                "Loaded ${model.label}"
+            } else {
+                "Failed to load ${model.label}" + if (message.isNotBlank()) ": $message" else ""
+            }
+            _busyKey.value = null
         }
     }
 
     fun unloadAll() {
+        if (_busyKey.value != null) return
         viewModelScope.launch {
-            val ok = laptopController.runShortcut(LmStudioModels.UNLOAD_ALL_KEY)
-            _lastMessage.value = if (ok) "Unloading all models…" else "Failed to reach laptop"
+            _busyKey.value = LmStudioModels.UNLOAD_ALL_KEY
+            _lastResult.value = LmStudioResult.NONE
+            _lastMessage.value = "Unloading all models…"
+            val (ok, message) = laptopController.unloadAllLmStudioModels()
+            _lastResult.value = if (ok) LmStudioResult.SUCCESS else LmStudioResult.FAILURE
+            _lastMessage.value = if (ok) "All models unloaded" else "Unload failed" + if (message.isNotBlank()) ": $message" else ""
+            _busyKey.value = null
         }
     }
 

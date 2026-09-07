@@ -14,6 +14,11 @@ enum class LaptopCommand {
     // rather than Sofa being able to ask the laptop to run arbitrary shell
     // text - the app only ever sends a shortcut *name*.
     RUN_SHORTCUT,
+    // Unlike RUN_SHORTCUT's fire-and-forget Popen, these two block on the
+    // daemon side until `lms` actually finishes, so the HTTP response (and
+    // a paired desktop notification) reflect the real outcome rather than
+    // just "the request was received."
+    LOAD_LM_MODEL, UNLOAD_ALL_LM_MODELS,
 }
 
 @Serializable
@@ -47,6 +52,13 @@ data class LaptopShortcut(
     val label: String,
     /** One of Sofa's fixed icon keys (see ui/coding/CodingIcons.kt) - shortcuts created via the desktop sofa_shortcut_manager.py carry a real guess, anything else defaults to "terminal" server-side. */
     val icon: String = "terminal",
+)
+
+/** Body of POST /command's response - `message` carries the real stdout/stderr/error text even on failure (HTTP 500), which a plain success/fail Boolean would throw away. */
+@Serializable
+data class LaptopCommandResponse(
+    val ok: Boolean = false,
+    val message: String = "",
 )
 
 /** Payload the laptop companion daemon pushes *to* Sofa, unsolicited. */
