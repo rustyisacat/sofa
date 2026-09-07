@@ -266,6 +266,22 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
                     colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                 )
             }
+            Spacer(Modifier.height(Dimens.gapMedium))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Auto-dim", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Lets automation rules (e.g. \"Dim the screen when inactive\") lower brightness after the timeout above. Turn off to keep brightness under manual control only.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.settings.autoDimEnabled,
+                    onCheckedChange = { viewModel.updateSettings { s -> s.copy(autoDimEnabled = it) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                )
+            }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
             Text("Wifi QR code (Home)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

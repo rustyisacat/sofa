@@ -160,7 +160,13 @@ class AutomationEngine(
                 ?.let { settingsRepository.setCurrentMode(it) }
             ActionType.START_TIMER -> timerManager.startCountdown(action.intParam * 60_000L, action.stringParam)
             ActionType.STOP_TIMER -> timerManager.reset()
-            ActionType.CHANGE_BRIGHTNESS -> deviceController.setScreenBrightness(action.intParam / 100f)
+            // autoDimEnabled gates ANY automation-driven brightness change,
+            // not just a specific rule - it's the one master "let
+            // automations touch brightness" switch, same as its Settings UI
+            // toggle implies.
+            ActionType.CHANGE_BRIGHTNESS -> if (settingsRepository.settings.first().autoDimEnabled) {
+                deviceController.setScreenBrightness(action.intParam / 100f)
+            }
             ActionType.CHANGE_VOLUME -> deviceController.setMediaVolume(action.intParam / 100f)
             ActionType.ROKU_COMMAND -> rokuController.sendKey(action.stringParam)
             ActionType.LAUNCH_ROKU_CHANNEL -> rokuController.launchChannel(action.stringParam)
