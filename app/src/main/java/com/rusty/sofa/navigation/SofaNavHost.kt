@@ -1,12 +1,17 @@
 package com.rusty.sofa.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.rusty.sofa.ui.SofaViewModelFactory
+import com.rusty.sofa.ui.ambient.AmbientScreen
+import com.rusty.sofa.ui.ambient.AmbientViewModel
 import com.rusty.sofa.ui.coding.CodingScreen
 import com.rusty.sofa.ui.coding.CodingViewModel
 import com.rusty.sofa.ui.home.HomeScreen
@@ -17,6 +22,8 @@ import com.rusty.sofa.ui.settings.SettingsScreen
 import com.rusty.sofa.ui.settings.SettingsViewModel
 import com.rusty.sofa.ui.tv.TvScreen
 import com.rusty.sofa.ui.tv.TvViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 object Routes {
     const val HOME = "home"
@@ -24,10 +31,29 @@ object Routes {
     const val TV = "tv"
     const val CODING = "coding"
     const val SETTINGS = "settings"
+    const val AMBIENT = "ambient"
 }
 
 @Composable
 fun SofaNavHost(factory: SofaViewModelFactory, navController: NavHostController = rememberNavController()) {
+    // Auto-enters Ambient Mode after the configured idle timeout, but only
+    // from Home - never interrupts School/TV/Coding/Settings, where "no
+    // touches for a while" can mean "reading" or "using a physical Roku
+    // remote," not "nobody's here." Lives at the nav-host level since it's
+    // the one place that can see both the idle clock and the back stack.
+    val currentRoute by navController.currentBackStackEntryAsState()
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            val settings = factory.app.settingsRepository.settings.first()
+            val timeoutMs = settings.inactivityTimeoutSeconds * 1000L
+            if (timeoutMs <= 0) continue
+            val idle = factory.app.userActivityTracker.idleMillis()
+            if (idle >= timeoutMs && currentRoute?.destination?.route == Routes.HOME) {
+                navController.navigate(Routes.AMBIENT)
+            }
+        }
+    }
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = factory)
@@ -58,6 +84,10 @@ fun SofaNavHost(factory: SofaViewModelFactory, navController: NavHostController 
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = factory)
             SettingsScreen(viewModel = vm, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.AMBIENT) {
+            val vm: AmbientViewModel = viewModel(factory = factory)
+            AmbientScreen(viewModel = vm, onExit = { navController.popBackStack() })
         }
     }
 }

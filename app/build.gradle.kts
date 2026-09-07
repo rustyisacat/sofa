@@ -81,6 +81,7 @@ dependencies {
     // Linux laptop companion script can push "now playing" / temporary
     // messages to the dashboard, without pulling in a full server framework.
     implementation(libs.nanohttpd)
+    implementation(libs.zxing.core)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

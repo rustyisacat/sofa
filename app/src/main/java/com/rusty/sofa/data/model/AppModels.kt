@@ -2,7 +2,7 @@ package com.rusty.sofa.data.model
 
 import kotlinx.serialization.Serializable
 
-enum class SofaMode { HOME, SCHOOL, TV, CODING }
+enum class SofaMode { HOME, SCHOOL, TV, CODING, AMBIENT }
 
 enum class ThemeMode { DARK, LIGHT, NIGHT }
 
@@ -25,6 +25,11 @@ data class AppSettings(
     val weatherLon: Double? = null,
     val weatherLocationLabel: String = "",
     val codingLayoutMode: String = CodingLayoutMode.DEFAULT.name,
+    // Android has no API for a normal app to read the currently-connected
+    // network's password (removed in API 26+) - entered once here instead,
+    // used only to render a WIFI: QR code on Home for guests to scan.
+    val wifiSsid: String = "",
+    val wifiPassword: String = "",
 )
 
 @Serializable

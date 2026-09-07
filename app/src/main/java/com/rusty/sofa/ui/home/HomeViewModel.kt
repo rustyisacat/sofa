@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -107,12 +108,20 @@ class HomeViewModel(
     }
 
     fun refreshWeather() {
-        val settings = uiState.value.settings
-        val lat = settings.weatherLat
-        val lon = settings.weatherLon
-        if (lat == null || lon == null) return
-        viewModelScope.launch { _weather.value = weatherProvider.current(lat, lon) }
-        viewModelScope.launch { _forecast.value = weatherProvider.forecast(lat, lon) ?: emptyList() }
+        // uiState.value can't be trusted here: it's a stateIn-backed flow
+        // seeded with a default HomeUiState() until the upstream combine
+        // actually emits, which hasn't happened yet when this runs from
+        // init{} - reading it synchronously always saw null lat/lon and
+        // silently no-opped, so weather never loaded on a fresh launch.
+        // Read the settings straight from the repository instead.
+        viewModelScope.launch {
+            val settings = settingsRepository.settings.first()
+            val lat = settings.weatherLat
+            val lon = settings.weatherLon
+            if (lat == null || lon == null) return@launch
+            launch { _weather.value = weatherProvider.current(lat, lon) }
+            launch { _forecast.value = weatherProvider.forecast(lat, lon) ?: emptyList() }
+        }
     }
 
     fun setMode(mode: SofaMode) {

@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.rusty.sofa.data.model.ClockFormat
 import com.rusty.sofa.data.model.CodingLayoutMode
@@ -182,7 +183,9 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
             Text("Default mode on launch", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
-                SofaMode.entries.forEach { mode ->
+                // Ambient is an auto-entered screensaver state, not
+                // somewhere the app should cold-launch directly into.
+                SofaMode.entries.filter { it != SofaMode.AMBIENT }.forEach { mode ->
                     PillButton(
                         label = mode.name.lowercase().replaceFirstChar { it.uppercase() },
                         selected = state.settings.defaultMode == mode.name,
@@ -247,6 +250,39 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
                     )
                 }
             }
+        }
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Wifi QR code (Home)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Android has no way to read your connected network's password automatically - enter it once here " +
+                    "and Home gets a scannable QR code for guests, no typing required on their end.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Dimens.gapSmall))
+            var ssid by remember { mutableStateOf(state.settings.wifiSsid) }
+            var password by remember { mutableStateOf(state.settings.wifiPassword) }
+            OutlinedTextField(
+                value = ssid,
+                onValueChange = { ssid = it },
+                label = { Text("Network name (SSID)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(Dimens.gapSmall))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(Dimens.gapSmall))
+            PillButton(
+                label = "Save",
+                onClick = { viewModel.updateSettings { it.copy(wifiSsid = ssid, wifiPassword = password) } },
+            )
         }
     }
 }

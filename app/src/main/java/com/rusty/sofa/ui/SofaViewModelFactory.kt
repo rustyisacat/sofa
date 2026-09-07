@@ -4,13 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.rusty.sofa.SofaApp
+import com.rusty.sofa.ui.ambient.AmbientViewModel
 import com.rusty.sofa.ui.coding.CodingViewModel
 import com.rusty.sofa.ui.home.HomeViewModel
 import com.rusty.sofa.ui.school.SchoolViewModel
 import com.rusty.sofa.ui.settings.SettingsViewModel
 import com.rusty.sofa.ui.tv.TvViewModel
 
-class SofaViewModelFactory(private val app: SofaApp) : ViewModelProvider.Factory {
+class SofaViewModelFactory(val app: SofaApp) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         return when (modelClass) {
@@ -55,6 +56,11 @@ class SofaViewModelFactory(private val app: SofaApp) : ViewModelProvider.Factory
                 codingRepository = app.codingRepository,
                 laptopController = app.laptopController,
                 settingsRepository = app.settingsRepository,
+            ) as T
+            AmbientViewModel::class.java -> AmbientViewModel(
+                settingsRepository = app.settingsRepository,
+                weatherProvider = app.weatherProvider,
+                musicController = app.musicController,
             ) as T
             else -> throw IllegalArgumentException("Unknown ViewModel: $modelClass")
         }

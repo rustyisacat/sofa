@@ -1,5 +1,9 @@
 package com.rusty.sofa.ui.home
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -31,6 +36,7 @@ import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -55,11 +61,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.rusty.sofa.data.model.ConnState
 import com.rusty.sofa.data.model.SofaMode
 import com.rusty.sofa.timer.TimerRunState
+import com.rusty.sofa.util.renderQrBitmap
+import com.rusty.sofa.util.wifiQrContent
 import com.rusty.sofa.weather.HourlyForecast
 import com.rusty.sofa.ui.components.BigActionButton
 import com.rusty.sofa.ui.components.IconBadge
@@ -85,6 +96,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var now by remember { mutableStateOf(Date()) }
+    var showWifiQr by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             now = Date()
@@ -312,6 +324,13 @@ fun HomeScreen(
                             label = "Settings",
                             onClick = onOpenSettings,
                         )
+                        QuickIconButton(
+                            icon = Icons.Filled.QrCode,
+                            label = "Wifi",
+                            onClick = {
+                                if (state.settings.wifiSsid.isBlank()) onOpenSettings() else showWifiQr = true
+                            },
+                        )
                     }
                 }
             }
@@ -319,6 +338,14 @@ fun HomeScreen(
 
         automationBanner?.let { message ->
             AutomationBanner(message, modifier = Modifier.align(Alignment.TopCenter).padding(top = Dimens.gapMedium))
+        }
+
+        if (showWifiQr) {
+            WifiQrOverlay(
+                ssid = state.settings.wifiSsid,
+                password = state.settings.wifiPassword,
+                onDismiss = { showWifiQr = false },
+            )
         }
     }
 }
@@ -329,6 +356,44 @@ private fun AutomationBanner(message: String, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
             Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun WifiQrOverlay(ssid: String, password: String, onDismiss: () -> Unit) {
+    val qrBitmap = remember(ssid, password) {
+        renderQrBitmap(wifiQrContent(ssid, password), 480).asImageBitmap()
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.75f))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        SofaCard(
+            modifier = Modifier
+                .width(300.dp)
+                .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text("Scan to join Wifi", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Dimens.gapMedium))
+                Image(
+                    bitmap = qrBitmap,
+                    contentDescription = "Wifi QR code",
+                    modifier = Modifier
+                        .size(220.dp)
+                        .clip(RoundedCornerShape(Dimens.cardCorner))
+                        .background(Color.White)
+                        .padding(12.dp),
+                )
+                Spacer(Modifier.height(Dimens.gapMedium))
+                Text(ssid, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(4.dp))
+                Text("Tap anywhere to close", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
