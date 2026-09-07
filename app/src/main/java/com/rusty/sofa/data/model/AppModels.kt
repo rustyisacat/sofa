@@ -19,6 +19,13 @@ data class AppSettings(
     val notificationsEnabled: Boolean = true,
     val inactivityTimeoutSeconds: Int = 120,
     val autoDimEnabled: Boolean = true,
+    // Separate from autoDimEnabled - that's the brightness-dim automation
+    // rule, this is the Ambient Mode screensaver auto-entry from Home.
+    // Someone who mainly uses Sofa for quick hotkey taps (e.g. Coding
+    // Mode) doesn't want a stray idle stretch on Home to leave Ambient
+    // sitting there, requiring an extra tap to dismiss before the next
+    // real tap lands.
+    val ambientModeEnabled: Boolean = true,
     val nightModeStartMinute: Int = 22 * 60,
     val nightModeEndMinute: Int = 7 * 60,
     val weatherLat: Double? = null,

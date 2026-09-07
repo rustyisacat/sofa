@@ -250,6 +250,22 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
                     )
                 }
             }
+            Spacer(Modifier.height(Dimens.gapMedium))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Ambient Mode", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Auto-enters the clock/weather screensaver from Home after the timeout above. Turn off if you mostly use quick hotkey taps and don't want an extra tap to dismiss it.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.settings.ambientModeEnabled,
+                    onCheckedChange = { viewModel.updateSettings { s -> s.copy(ambientModeEnabled = it) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                )
+            }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
             Text("Wifi QR code (Home)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
