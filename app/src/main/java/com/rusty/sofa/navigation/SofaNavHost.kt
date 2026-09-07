@@ -48,6 +48,13 @@ fun SofaNavHost(factory: SofaViewModelFactory, navController: NavHostController 
     LaunchedEffect(Unit) {
         while (true) {
             delay(2000)
+            // Same reasoning as AutomationEngine.checkInactivity(): if
+            // another app (Fully Kiosk) is what's actually on screen, Sofa
+            // can't see activity happening there and must not silently
+            // navigate its own back stack to Ambient in the background -
+            // landing on the screensaver instead of where they left off
+            // the next time Sofa is brought back to the front.
+            if (!factory.app.userActivityTracker.foregrounded) continue
             val settings = factory.app.settingsRepository.settings.first()
             val timeoutMs = settings.inactivityTimeoutSeconds * 1000L
             if (timeoutMs <= 0) continue

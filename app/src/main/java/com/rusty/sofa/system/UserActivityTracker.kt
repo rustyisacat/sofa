@@ -18,8 +18,25 @@ class UserActivityTracker(clock: () -> Long = System::currentTimeMillis) {
     var lastInteractionMillis: Long = clock()
         private set
 
+    // Sofa's own inactivity timer only sees touches inside Sofa itself
+    // (dispatchTouchEvent never fires for another app's window) - while
+    // Sofa is backgrounded (e.g. Fully Kiosk's bedside dashboard is what's
+    // actually on screen), it has no way to know whether the user is
+    // present or not, so it must not guess "inactive" and act on shared
+    // device state like brightness. Confirmed live 2026-09-07: idle-based
+    // dimming fired and dropped the screen to 20% while Fully Kiosk was
+    // being actively used, since Sofa's own touch tracking never saw it.
+    @Volatile
+    var foregrounded: Boolean = true
+        private set
+
     fun markInteraction() {
         lastInteractionMillis = clockFn()
+    }
+
+    fun setForegrounded(value: Boolean) {
+        foregrounded = value
+        if (value) markInteraction()
     }
 
     fun idleMillis(): Long = clockFn() - lastInteractionMillis

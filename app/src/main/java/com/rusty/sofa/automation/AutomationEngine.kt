@@ -92,6 +92,12 @@ class AutomationEngine(
 
     /** Visible for tests - lets a test drive a single check deterministically instead of racing the real 20s tick loop via virtual-time scheduling. */
     internal suspend fun checkInactivity() {
+        // Sofa can only see touches inside itself - while backgrounded
+        // (another app, like Fully Kiosk, is what's actually on screen) it
+        // has no idea whether the user is present, so it must not fire
+        // idle-triggered actions (e.g. dimming the shared screen brightness)
+        // based on a signal that's blind to activity in the other app.
+        if (!userActivityTracker.foregrounded) return
         val timeoutMs = settingsRepository.settings.first().inactivityTimeoutSeconds * 1000L
         if (timeoutMs <= 0) return
         val lastInteraction = userActivityTracker.lastInteractionMillis

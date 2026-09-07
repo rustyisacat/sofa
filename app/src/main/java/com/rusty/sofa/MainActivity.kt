@@ -73,8 +73,20 @@ class MainActivity : ComponentActivity() {
         val app = application as SofaApp
         app.networkStatusMonitor.refresh()
         // Coming back to the foreground (screen wake, app relaunch) counts
-        // as "the user is here" even before their first touch registers.
-        app.userActivityTracker.markInteraction()
+        // as "the user is here" even before their first touch registers,
+        // and also marks Sofa as the visible app again (see onPause).
+        app.userActivityTracker.setForegrounded(true)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Another app (e.g. Fully Kiosk's bedside dashboard) is now what's
+        // actually on screen - Sofa's touch-based idle tracking can't see
+        // activity happening there, so it must stop pretending it can.
+        // Without this, Sofa's own inactivity automation (screen dimming,
+        // Ambient Mode auto-entry) fires while the *other* app is being
+        // actively used, since dispatchTouchEvent never sees those touches.
+        (application as SofaApp).userActivityTracker.setForegrounded(false)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
