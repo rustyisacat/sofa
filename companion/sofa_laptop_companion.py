@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -183,6 +184,22 @@ def notify(title: str, message: str) -> None:
     run(["notify-send", title, message])
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
+
+
+def clean_cli_output(text: str, max_lines: int = 2) -> str:
+    """`lms` prints its progress bar as many ANSI-coded, repeatedly-refreshed
+    lines - captured verbatim by subprocess.run that's a wall of escape
+    codes and duplicate progress frames, useless in a notification or on
+    Sofa's screen (confirmed live: a real load's raw message was ~300 lines
+    of "Loading ... NN% <spinner>"). Strip the escapes and keep just the
+    last couple of real lines, which is where the actual outcome or error
+    text ends up once the animation stops."""
+    stripped = _ANSI_RE.sub("", text)
+    lines = [line.strip() for line in stripped.replace("\r", "\n").split("\n") if line.strip()]
+    return " / ".join(lines[-max_lines:])
+
+
 def run_lmstudio_load(key: str) -> tuple[bool, str]:
     """Blocks until `lms load` actually finishes (up to 3 minutes - a big
     model's first load can be slow) so both the desktop notification and the
@@ -194,7 +211,8 @@ def run_lmstudio_load(key: str) -> tuple[bool, str]:
         notify("Sofa — Load Failed", message)
         return False, message
     label = key.removeprefix("lmstudio_load_").replace("_", " ")
-    ok, message = run(argv, timeout=180)
+    ok, raw_message = run(argv, timeout=180)
+    message = clean_cli_output(raw_message)
     notify(
         "Sofa" if ok else "Sofa — Load Failed",
         f"Loaded {label}" if ok else f"Failed to load {label}: {message[:200]}",
@@ -203,7 +221,8 @@ def run_lmstudio_load(key: str) -> tuple[bool, str]:
 
 
 def run_lmstudio_unload_all() -> tuple[bool, str]:
-    ok, message = run(LMSTUDIO_UNLOAD_ALL_CMD, timeout=30)
+    ok, raw_message = run(LMSTUDIO_UNLOAD_ALL_CMD, timeout=30)
+    message = clean_cli_output(raw_message)
     notify(
         "Sofa" if ok else "Sofa — Unload Failed",
         "All models unloaded" if ok else f"Unload failed: {message[:200]}",
