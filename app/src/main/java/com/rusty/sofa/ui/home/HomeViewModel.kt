@@ -17,6 +17,7 @@ import com.rusty.sofa.network.laptop.LaptopStatus
 import com.rusty.sofa.system.DeviceController
 import com.rusty.sofa.system.NetworkStatus
 import com.rusty.sofa.system.NetworkStatusMonitor
+import com.rusty.sofa.system.UserActivityTracker
 import com.rusty.sofa.timer.TimerManager
 import com.rusty.sofa.timer.TimerState
 import com.rusty.sofa.weather.HourlyForecast
@@ -72,7 +73,14 @@ class HomeViewModel(
     val automationEngine: AutomationEngine,
     private val laptopController: LaptopController,
     val noticeBoard: NoticeBoard,
+    private val userActivityTracker: UserActivityTracker,
 ) : ViewModel() {
+
+    /** True while "Stay on" is active (see UserActivityTracker.holding). */
+    val holding: StateFlow<Boolean> = userActivityTracker.holding
+
+    fun toggleHolding() = userActivityTracker.setHolding(!userActivityTracker.holding.value)
+
 
     private val _weather = weatherStore.current
     private val _forecast = weatherStore.forecast

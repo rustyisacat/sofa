@@ -28,6 +28,7 @@ class SofaViewModelFactory(val app: SofaApp) : ViewModelProvider.Factory {
                 automationEngine = app.automationEngine,
                 laptopController = app.laptopController,
                 noticeBoard = app.noticeBoard,
+                userActivityTracker = app.userActivityTracker,
             ) as T
             SchoolViewModel::class.java -> SchoolViewModel(
                 schoolRepository = app.schoolRepository,

@@ -1,5 +1,8 @@
 package com.rusty.sofa.system
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
 /**
  * Tracks when the user last touched the screen - the signal
  * [com.rusty.sofa.automation.TriggerType.INACTIVITY] needs, and the only
@@ -29,6 +32,18 @@ class UserActivityTracker(clock: () -> Long = System::currentTimeMillis) {
     @Volatile
     var foregrounded: Boolean = true
         private set
+
+    // "Stay on": someone is just sitting with Home up and doesn't want the
+    // idle-driven behaviours (Ambient screensaver, idle automations like
+    // dimming) kicking in. In-memory on purpose - a restart clears it, so a
+    // forgotten hold can't outlive the app process.
+    private val _holding = MutableStateFlow(false)
+    val holding: StateFlow<Boolean> = _holding
+
+    fun setHolding(value: Boolean) {
+        _holding.value = value
+        if (value) markInteraction()
+    }
 
     fun markInteraction() {
         lastInteractionMillis = clockFn()

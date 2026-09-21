@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -887,6 +888,13 @@ private fun QuickCard(
                     QuickIconButton(icon = Icons.Filled.NightlightRound, label = "Night", onClick = { viewModel.toggleNightMode() })
                     QuickIconButton(icon = Icons.Filled.Settings, label = "Settings", onClick = onOpenSettings)
                     QuickIconButton(icon = Icons.Filled.QrCode, label = "Wifi", onClick = onWifi)
+                    val holding by viewModel.holding.collectAsState()
+                    QuickIconButton(
+                        icon = Icons.Filled.Visibility,
+                        label = if (holding) "Staying on" else "Stay on",
+                        active = holding,
+                        onClick = { viewModel.toggleHolding() },
+                    )
                     QuickIconButton(icon = Icons.Filled.Dashboard, label = "Layout", onClick = onEditLayout)
                 }
             }
@@ -991,7 +999,7 @@ private fun QuickSliderRow(
 }
 
 @Composable
-private fun QuickIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun QuickIconButton(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1001,9 +1009,15 @@ private fun QuickIconButton(icon: ImageVector, label: String, onClick: () -> Uni
             icon = icon,
             contentDescription = label,
             size = 44.dp,
+            filled = active,
             onClick = onClick,
         )
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 

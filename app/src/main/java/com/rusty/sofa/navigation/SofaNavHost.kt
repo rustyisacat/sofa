@@ -55,6 +55,8 @@ fun SofaNavHost(factory: SofaViewModelFactory, navController: NavHostController 
             // landing on the screensaver instead of where they left off
             // the next time Sofa is brought back to the front.
             if (!factory.app.userActivityTracker.foregrounded) continue
+            // "Stay on" (Quick Controls): no screensaver until it's turned off.
+            if (factory.app.userActivityTracker.holding.value) continue
             val settings = factory.app.settingsRepository.settings.first()
             if (!settings.ambientModeEnabled) continue
             val timeoutMs = settings.inactivityTimeoutSeconds * 1000L

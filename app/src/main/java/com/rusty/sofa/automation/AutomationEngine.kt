@@ -103,6 +103,8 @@ class AutomationEngine(
         // idle-triggered actions (e.g. dimming the shared screen brightness)
         // based on a signal that's blind to activity in the other app.
         if (!userActivityTracker.foregrounded) return
+        // "Stay on" also holds off idle automations (e.g. dimming), not just Ambient.
+        if (userActivityTracker.holding.value) return
         val timeoutMs = settingsRepository.settings.first().inactivityTimeoutSeconds * 1000L
         if (timeoutMs <= 0) return
         val lastInteraction = userActivityTracker.lastInteractionMillis
