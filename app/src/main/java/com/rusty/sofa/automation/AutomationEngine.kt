@@ -48,6 +48,11 @@ class AutomationEngine(
     private val _displayMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val displayMessages: SharedFlow<String> = _displayMessages
 
+    /** Lets other sources (e.g. messages pushed from the laptop) surface through the same Home banner automation DISPLAY_MESSAGE uses. */
+    fun showMessage(text: String) {
+        _displayMessages.tryEmit(text)
+    }
+
     private var lastFiredMinute = -1
 
     // INACTIVITY should fire once per idle stretch, not every 20s the user

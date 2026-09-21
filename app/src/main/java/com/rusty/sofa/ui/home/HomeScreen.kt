@@ -197,21 +197,28 @@ fun HomeScreen(
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BatteryIcon(percent = state.batteryPercent, charging = state.charging)
+                        // Mode shares this line (was its own row) - the Laptop
+                        // status row below needed the vertical space.
                         Text(
-                            "${state.batteryPercent}%" + if (state.charging) " · charging" else "",
+                            "${state.batteryPercent}%" + (if (state.charging) " · charging" else "") +
+                                " · ${state.mode.name.lowercase().replaceFirstChar { it.uppercase() }} mode",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Mode: ${state.mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     state.activeRoku?.let {
                         Spacer(Modifier.height(6.dp))
                         StatusRow("Roku: ${it.displayName}", if (state.mode == SofaMode.TV) ConnState.CONNECTED else ConnState.OFFLINE)
+                    }
+                    state.laptop?.let { laptop ->
+                        Spacer(Modifier.height(6.dp))
+                        val detail = laptop.status?.takeIf { laptop.online }?.let {
+                            " · " + if (it.muted) "muted" else "vol ${it.volumePercent}%"
+                        }.orEmpty()
+                        StatusRow(
+                            "Laptop" + detail,
+                            if (laptop.online) ConnState.CONNECTED else ConnState.OFFLINE,
+                        )
                     }
                 }
 
@@ -225,15 +232,31 @@ fun HomeScreen(
                         state.nextAssignmentName != null -> Icons.AutoMirrored.Filled.MenuBook to "Next: ${state.nextAssignmentName}"
                         else -> Icons.Filled.TaskAlt to "Nothing active"
                     }
-                    IconBadge(nowIcon, size = 44.dp)
-                    Spacer(Modifier.height(Dimens.gapSmall))
-                    Text(nowText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                    // Only meaningful once something's actually reporting media
-                    // session state (MusicController needs notification-listener
-                    // access granted) - see AndroidMusicController's own comment.
-                    if (nowPlaying != null) {
-                        if (nowPlaying.artist.isNotBlank()) {
-                            Text(nowPlaying.artist, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val showingMusic = nowPlaying != null && state.timer.runState != TimerRunState.RUNNING
+                    if (showingMusic && nowPlaying != null) {
+                        // Compact music layout: badge beside the text instead of
+                        // above it, so the transport buttons still fit under the
+                        // Roku/Laptop status rows on the Echo Show's short screen.
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+                            IconBadge(nowIcon, size = 34.dp)
+                            Column {
+                                Text(
+                                    nowText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                                if (nowPlaying.artist.isNotBlank()) {
+                                    Text(
+                                        nowPlaying.artist,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(Dimens.gapSmall))
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
@@ -247,6 +270,10 @@ fun HomeScreen(
                             )
                             RemoteButton(Icons.Filled.SkipNext, "Next track", size = 36.dp, onClick = { viewModel.nextTrack() })
                         }
+                    } else {
+                        IconBadge(nowIcon, size = 44.dp)
+                        Spacer(Modifier.height(Dimens.gapSmall))
+                        Text(nowText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }

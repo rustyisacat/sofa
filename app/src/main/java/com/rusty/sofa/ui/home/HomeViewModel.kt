@@ -11,6 +11,9 @@ import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.music.MusicController
 import com.rusty.sofa.music.NowPlaying
+import com.rusty.sofa.network.laptop.LaptopController
+import com.rusty.sofa.network.laptop.LaptopConnState
+import com.rusty.sofa.network.laptop.LaptopStatus
 import com.rusty.sofa.system.DeviceController
 import com.rusty.sofa.system.NetworkStatus
 import com.rusty.sofa.system.NetworkStatusMonitor
@@ -40,7 +43,11 @@ data class HomeUiState(
     val activeRoku: RokuDevice? = null,
     val nowPlaying: NowPlaying? = null,
     val nextAssignmentName: String? = null,
+    /** Null when no laptop is paired at all (blank host) - Home hides the row entirely rather than showing a permanent "offline". */
+    val laptop: LaptopUi? = null,
 )
+
+data class LaptopUi(val online: Boolean, val status: LaptopStatus?)
 
 class HomeViewModel(
     private val settingsRepository: SettingsRepository,
@@ -52,6 +59,7 @@ class HomeViewModel(
     private val weatherProvider: WeatherProvider,
     private val musicController: MusicController,
     val automationEngine: AutomationEngine,
+    private val laptopController: LaptopController,
 ) : ViewModel() {
 
     private val _weather = MutableStateFlow<WeatherNow?>(null)
@@ -77,12 +85,24 @@ class HomeViewModel(
         RokuAndAssignment(devices.firstOrNull { it.id == activeId }, next?.name)
     }
 
+    private val laptopUi = combine(
+        settingsRepository.laptopConfig,
+        laptopController.connState,
+        laptopController.lastKnownStatus,
+    ) { config, conn, status ->
+        if (config.host.isBlank()) null else LaptopUi(conn == LaptopConnState.CONNECTED, status)
+    }
+
+    private data class NowAndLaptop(val nowPlaying: NowPlaying?, val laptop: LaptopUi?)
+
+    private val nowAndLaptop = combine(musicController.nowPlaying, laptopUi) { np, l -> NowAndLaptop(np, l) }
+
     val uiState: StateFlow<HomeUiState> = combine(
         settingsRepository.settings,
         modeTimerWeather,
         rokuAndAssignment,
-        musicController.nowPlaying,
-    ) { settings, mtw, ra, nowPlaying ->
+        nowAndLaptop,
+    ) { settings, mtw, ra, nl ->
         HomeUiState(
             settings = settings,
             mode = mtw.mode,
@@ -93,14 +113,24 @@ class HomeViewModel(
             weather = mtw.weather,
             forecast = mtw.forecast,
             activeRoku = ra.device,
-            nowPlaying = nowPlaying,
+            nowPlaying = nl.nowPlaying,
             nextAssignmentName = ra.nextAssignmentName,
+            laptop = nl.laptop,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     init {
         refreshDeviceStatus()
         musicController.refresh()
+        viewModelScope.launch {
+            // Home's laptop row + the daemon learning where Sofa lives (it
+            // records the source address of authorized requests) both hang
+            // off this periodic poll - previously only Coding Mode polled.
+            while (true) {
+                laptopController.refreshStatus()
+                delay(30_000)
+            }
+        }
         viewModelScope.launch {
             // A single fetch-once-at-init with no retry meant any transient
             // failure - network not back up yet right after the screen

@@ -9,6 +9,7 @@ import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.network.laptop.LaptopConnState
 import com.rusty.sofa.network.laptop.LaptopController
 import com.rusty.sofa.network.laptop.LaptopStatus
+import com.rusty.sofa.system.DeviceController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,7 @@ class CodingViewModel(
     private val codingRepository: CodingRepository,
     private val laptopController: LaptopController,
     private val settingsRepository: SettingsRepository,
+    private val deviceController: DeviceController,
 ) : ViewModel() {
 
     val uiState: StateFlow<CodingUiState> = combine(
@@ -75,10 +77,30 @@ class CodingViewModel(
     }
 
     fun run(shortcut: CodingShortcut) {
+        if (shortcut.shortcutKey.startsWith(SOFA_LOCAL_PREFIX)) {
+            runLocal(shortcut)
+            return
+        }
         viewModelScope.launch {
             val ok = laptopController.runShortcut(shortcut.shortcutKey)
             _lastRun.value = if (ok) "${shortcut.label} sent" else "${shortcut.label} failed - check laptop link"
         }
+    }
+
+    /** Shortcuts that act on the Echo Show itself rather than the laptop. */
+    private fun runLocal(shortcut: CodingShortcut) {
+        val step = 0.1f
+        val current = deviceController.getScreenBrightness()
+        val next = when (shortcut.shortcutKey.removePrefix(SOFA_LOCAL_PREFIX)) {
+            "brightness_up" -> current + step
+            "brightness_down" -> current - step
+            else -> {
+                _lastRun.value = "${shortcut.label}: unknown local action"
+                return
+            }
+        }.coerceIn(0.05f, 1f)
+        deviceController.setScreenBrightness(next)
+        _lastRun.value = "Echo brightness ${(next * 100).toInt()}%"
     }
 
     fun nextPage() {
@@ -134,3 +156,5 @@ class CodingViewModel(
         _editState.update { if (it.selectedId == shortcut.id) it.copy(selectedId = null) else it }
     }
 }
+
+private const val SOFA_LOCAL_PREFIX = "sofa:"

@@ -15,7 +15,9 @@ import com.rusty.sofa.data.repository.SchoolRepository
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.data.store.SofaDataStore
 import com.rusty.sofa.music.AndroidMusicController
+import com.rusty.sofa.network.laptop.LaptopCommandRequest
 import com.rusty.sofa.network.laptop.LaptopListenerService
+import com.rusty.sofa.network.laptop.LaptopPushBus
 import com.rusty.sofa.network.laptop.RealLaptopController
 import com.rusty.sofa.network.roku.RealRokuController
 import com.rusty.sofa.network.roku.RokuDiscoveryService
@@ -111,6 +113,20 @@ class SofaApp : Application() {
         )
 
         appScope.launch { timerManager.restore() }
+        musicController.laptopCommandSender = { command ->
+            appScope.launch { laptopController.send(LaptopCommandRequest(command)) }
+        }
+        appScope.launch {
+            // Everything the laptop daemon pushes lands here (LaptopListenerService
+            // only ever emitted onto the bus - nothing subscribed until now, so
+            // pushed media/messages went nowhere even once the listener ran).
+            LaptopPushBus.pushes.collect { push ->
+                when (push.kind) {
+                    "media" -> musicController.applyLaptopMedia(push.media)
+                    "message", "notification" -> if (push.text.isNotBlank()) automationEngine.showMessage(push.text)
+                }
+            }
+        }
         appScope.launch {
             // The laptop link is only "configure()"'d in-memory when the
             // user hits Save in Settings - re-apply it from disk on every

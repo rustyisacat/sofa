@@ -10,6 +10,7 @@ Usage:
     python3 sofa_laptop_companion.py --pair          # generate a pairing token
     python3 sofa_laptop_companion.py                 # run the daemon (port 8765)
     python3 sofa_laptop_companion.py --push-media     # push current media once (for a cron/hook)
+    python3 sofa_laptop_companion.py --push-message "Build done"   # banner on Sofa (host learned automatically)
 
 Commands are executed via whatever the desktop already has:
   lock/sleep   -> loginctl / systemctl
@@ -25,6 +26,8 @@ import json
 import re
 import secrets
 import subprocess
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -391,12 +394,69 @@ def load_or_create_token() -> str:
     return token
 
 
+SOFA_PUSH_PORT = 8766  # LaptopListenerService.DEFAULT_PORT on the Android side
+_sofa_host: str = ""
+
+
+def remember_sofa_host(host: str) -> None:
+    """Sofa polls this daemon (Home every 30s, Coding Mode every 10s) with
+    its pairing token, so the source address of an authorized non-local
+    request *is* the Echo Show's LAN address - no separate config needed for
+    the daemon to know where to push to."""
+    global _sofa_host
+    if host and host not in ("127.0.0.1", "::1") and host != _sofa_host:
+        _sofa_host = host
+
+
+def known_sofa_host() -> str:
+    if _sofa_host:
+        return _sofa_host
+    # Fall back to what the desktop GUI has saved for its automation page.
+    try:
+        return json.loads((CONFIG_DIR / "gui_config.json").read_text()).get("sofa_host", "").strip()
+    except (OSError, json.JSONDecodeError):
+        return ""
+
+
+def get_media_fast() -> dict:
+    """One playerctl call instead of get_media()'s four - this runs on a
+    timer, /status doesn't."""
+    ok, out = run(["playerctl", "metadata", "--format", "{{title}}\t{{artist}}\t{{album}}\t{{status}}"], timeout=3)
+    empty = {"track": "", "artist": "", "album": "", "isPlaying": False}
+    if not ok or "\t" not in out:
+        return empty
+    parts = (out.split("\t") + ["", "", "", ""])[:4]
+    return {"track": parts[0], "artist": parts[1], "album": parts[2], "isPlaying": parts[3].strip().lower() == "playing"}
+
+
+def media_push_loop(token: str, interval: float = 4.0) -> None:
+    """Pushes the laptop's now-playing to Sofa whenever it changes (and once
+    whenever Sofa's address first becomes known), so Home's Now card shows
+    laptop music when nothing's playing on the Echo Show itself."""
+    last: dict | None = None
+    last_host = ""
+    while True:
+        try:
+            host = known_sofa_host()
+            if host:
+                media = get_media_fast()
+                if media != last or host != last_host:
+                    if push_to_sofa(host, SOFA_PUSH_PORT, token, "media", media=media):
+                        last, last_host = media, host
+        except Exception as exc:  # noqa: BLE001 - never let the watcher die
+            print(f"media push loop error: {exc}")
+        time.sleep(interval)
+
+
 class Handler(BaseHTTPRequestHandler):
     token: str = ""
 
     def _authorized(self) -> bool:
         expected = f"Bearer {Handler.token}"
-        return self.headers.get("Authorization") == expected
+        ok = self.headers.get("Authorization") == expected
+        if ok:
+            remember_sofa_host(self.client_address[0])
+        return ok
 
     def _send_json(self, status: int, payload: dict):
         body = json.dumps(payload).encode()
@@ -452,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
         pass  # keep it quiet; run under systemd/journald if you want logs
 
 
-def push_to_sofa(sofa_host: str, sofa_port: int, token: str, kind: str, **fields):
+def push_to_sofa(sofa_host: str, sofa_port: int, token: str, kind: str, **fields) -> bool:
     import urllib.request
 
     payload = json.dumps({"kind": kind, **fields}).encode()
@@ -464,8 +524,10 @@ def push_to_sofa(sofa_host: str, sofa_port: int, token: str, kind: str, **fields
     )
     try:
         urllib.request.urlopen(req, timeout=3)
+        return True
     except Exception as exc:  # noqa: BLE001 - best-effort push, never fatal
         print(f"push failed: {exc}")
+        return False
 
 
 def main():
@@ -473,6 +535,7 @@ def main():
     parser.add_argument("--pair", action="store_true", help="generate/print the pairing token and exit")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--push-media", action="store_true", help="one-shot: push current media to Sofa and exit")
+    parser.add_argument("--push-message", default="", help="one-shot: show this text as a banner on Sofa (e.g. from a build script) and exit")
     parser.add_argument("--sofa-host", default="")
     parser.add_argument("--sofa-push-port", type=int, default=8766)
     args = parser.parse_args()
@@ -490,7 +553,16 @@ def main():
         push_to_sofa(args.sofa_host, args.sofa_push_port, token, "media", media=get_media())
         return
 
+    if args.push_message:
+        host = args.sofa_host or known_sofa_host()
+        if not host:
+            raise SystemExit("--push-message needs --sofa-host (or a saved host in the desktop GUI's connection settings)")
+        if not push_to_sofa(host, args.sofa_push_port, token, "message", text=args.push_message):
+            raise SystemExit(1)
+        return
+
     Handler.token = token
+    threading.Thread(target=media_push_loop, args=(token,), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     print(f"Sofa laptop companion listening on :{args.port} (token in {TOKEN_FILE})")
     try:

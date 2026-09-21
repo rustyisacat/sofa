@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
+import com.rusty.sofa.network.laptop.LaptopCommand
+import com.rusty.sofa.network.laptop.LaptopMediaState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -33,6 +35,30 @@ class AndroidMusicController(private val context: Context) : MusicController {
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
     override val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying
 
+    // The laptop's own player (pushed by the companion daemon over
+    // LaptopListenerService) only fills in when nothing is playing on the
+    // Echo Show itself - the device's own session always wins, since that's
+    // what's physically in the room. Transport buttons follow whichever
+    // source is currently on screen.
+    private var deviceNowPlaying: NowPlaying? = null
+    private var laptopNowPlaying: NowPlaying? = null
+
+    /** Set by SofaApp - sends a transport command to the laptop when the laptop is the one being shown. */
+    var laptopCommandSender: ((LaptopCommand) -> Unit)? = null
+
+    fun applyLaptopMedia(media: LaptopMediaState?) {
+        laptopNowPlaying = media?.takeIf { it.track.isNotBlank() }?.let {
+            NowPlaying(title = it.track, artist = it.artist, isPlaying = it.isPlaying, source = "laptop")
+        }
+        publish()
+    }
+
+    private fun publish() {
+        _nowPlaying.value = deviceNowPlaying ?: laptopNowPlaying
+    }
+
+    private fun showingLaptop() = _nowPlaying.value?.source == "laptop"
+
     private fun manager() = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
 
     private fun listenerComponent() =
@@ -41,7 +67,8 @@ class AndroidMusicController(private val context: Context) : MusicController {
     override fun refresh() {
         val mgr = manager() ?: return
         val controllers = runCatching { mgr.getActiveSessions(listenerComponent()) }.getOrNull() ?: run {
-            _nowPlaying.value = null
+            deviceNowPlaying = null
+            publish()
             return
         }
         val active = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
@@ -49,18 +76,21 @@ class AndroidMusicController(private val context: Context) : MusicController {
         val metadata = active?.metadata
         val playback = active?.playbackState
         if (active == null || metadata == null) {
-            _nowPlaying.value = null
+            deviceNowPlaying = null
+            publish()
             return
         }
-        _nowPlaying.value = NowPlaying(
+        deviceNowPlaying = NowPlaying(
             title = metadata.getString(android.media.MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
             artist = metadata.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
             isPlaying = playback?.state == PlaybackState.STATE_PLAYING,
             source = "device",
         )
+        publish()
     }
 
     override fun playPause() {
+        if (showingLaptop()) { laptopCommandSender?.invoke(LaptopCommand.PLAY_PAUSE); return }
         controller()?.let {
             if (it.playbackState?.state == PlaybackState.STATE_PLAYING) it.transportControls.pause()
             else it.transportControls.play()
@@ -68,10 +98,12 @@ class AndroidMusicController(private val context: Context) : MusicController {
     }
 
     override fun next() {
+        if (showingLaptop()) { laptopCommandSender?.invoke(LaptopCommand.NEXT); return }
         controller()?.transportControls?.skipToNext()
     }
 
     override fun previous() {
+        if (showingLaptop()) { laptopCommandSender?.invoke(LaptopCommand.PREVIOUS); return }
         controller()?.transportControls?.skipToPrevious()
     }
 

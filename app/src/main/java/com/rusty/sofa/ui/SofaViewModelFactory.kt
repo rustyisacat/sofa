@@ -26,6 +26,7 @@ class SofaViewModelFactory(val app: SofaApp) : ViewModelProvider.Factory {
                 weatherProvider = app.weatherProvider,
                 musicController = app.musicController,
                 automationEngine = app.automationEngine,
+                laptopController = app.laptopController,
             ) as T
             SchoolViewModel::class.java -> SchoolViewModel(
                 schoolRepository = app.schoolRepository,
@@ -57,6 +58,7 @@ class SofaViewModelFactory(val app: SofaApp) : ViewModelProvider.Factory {
                 codingRepository = app.codingRepository,
                 laptopController = app.laptopController,
                 settingsRepository = app.settingsRepository,
+                deviceController = app.deviceController,
             ) as T
             AmbientViewModel::class.java -> AmbientViewModel(
                 settingsRepository = app.settingsRepository,

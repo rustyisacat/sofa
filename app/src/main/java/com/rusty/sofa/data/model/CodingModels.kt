@@ -122,6 +122,10 @@ object DefaultCodingShortcuts {
         CodingShortcut("mic_mute", "Mic Mute", "mic_mute", "mic_off", MEDIA),
         CodingShortcut("brightness_down", "Bright -", "brightness_down", "brightness_down", MEDIA),
         CodingShortcut("brightness_up", "Bright +", "brightness_up", "brightness_up", MEDIA),
+        // "sofa:" keys never go to the laptop - CodingViewModel.run() handles
+        // them locally against the Echo Show's own screen.
+        CodingShortcut("echo_bright_down", "Echo Bright −", "sofa:brightness_down", "brightness_down", MEDIA),
+        CodingShortcut("echo_bright_up", "Echo Bright +", "sofa:brightness_up", "brightness_up", MEDIA),
 
         CodingShortcut("overview", "Overview", "overview_toggle", "overview", SHELL_UI),
         CodingShortcut("sidebar_left", "Left Sidebar", "sidebar_left_toggle", "sidebar", SHELL_UI),
