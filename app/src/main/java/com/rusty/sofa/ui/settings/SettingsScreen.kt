@@ -502,6 +502,23 @@ private fun LaptopSettings(viewModel: SettingsViewModel, state: SettingsUiState)
         state.laptopTestResult?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Spacer(Modifier.height(Dimens.gapMedium))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Show laptop notifications", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Desktop notifications appear as a banner on Home and on the Ambient screen. Which apps are " +
+                        "forwarded is set in ~/.config/sofa-laptop-companion/notifications.json on the laptop.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = state.settings.laptopNotificationsEnabled,
+                onCheckedChange = { viewModel.updateSettings { s -> s.copy(laptopNotificationsEnabled = it) } },
+                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+            )
+        }
     }
 }
 

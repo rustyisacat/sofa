@@ -26,6 +26,9 @@ data class AppSettings(
     // sitting there, requiring an extra tap to dismiss before the next
     // real tap lands.
     val ambientModeEnabled: Boolean = true,
+    // Master switch for forwarding the laptop's desktop notifications to Sofa
+    // (the daemon's own allow/block list lives in notifications.json on the laptop).
+    val laptopNotificationsEnabled: Boolean = true,
     val nightModeStartMinute: Int = 22 * 60,
     val nightModeEndMinute: Int = 7 * 60,
     val weatherLat: Double? = null,

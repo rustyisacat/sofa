@@ -6,55 +6,54 @@ import com.rusty.sofa.data.model.AppSettings
 import com.rusty.sofa.data.repository.SettingsRepository
 import com.rusty.sofa.music.MusicController
 import com.rusty.sofa.music.NowPlaying
+import com.rusty.sofa.notifications.NoticeBoard
+import com.rusty.sofa.notifications.Notice
+import com.rusty.sofa.timer.TimerManager
+import com.rusty.sofa.timer.TimerState
+import com.rusty.sofa.weather.HourlyForecast
 import com.rusty.sofa.weather.WeatherNow
-import com.rusty.sofa.weather.WeatherProvider
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.rusty.sofa.weather.WeatherStore
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class AmbientUiState(
     val settings: AppSettings = AppSettings(),
     val weather: WeatherNow? = null,
+    val forecast: List<HourlyForecast> = emptyList(),
     val nowPlaying: NowPlaying? = null,
+    val timer: TimerState = TimerState(),
+    val notices: List<Notice> = emptyList(),
 )
 
 /**
- * Deliberately minimal - Ambient Mode has no controls of its own beyond
- * "tap anywhere to leave" (handled by the screen, not this ViewModel), so
- * there's nothing here but the handful of read-only values the display
- * needs. Weather is fetched once on entry (same one-shot pattern as
- * HomeViewModel.refreshWeather) rather than kept continuously fresh -
- * Ambient is only ever shown for a bounded stretch before either a touch
- * dismisses it or the screen would otherwise sleep.
+ * Read-only: Ambient has no controls beyond "tap anywhere to leave" (handled
+ * by the screen). Weather comes from the shared [WeatherStore] - already
+ * fetched, retried and kept fresh app-wide - instead of this screen doing its
+ * own one-shot fetch on entry like it used to (which stayed blank for the
+ * whole session if that single request happened to fail).
  */
 class AmbientViewModel(
-    private val settingsRepository: SettingsRepository,
-    private val weatherProvider: WeatherProvider,
-    musicController: MusicController,
+    settingsRepository: SettingsRepository,
+    weatherStore: WeatherStore,
+    private val musicController: MusicController,
+    timerManager: TimerManager,
+    noticeBoard: NoticeBoard,
 ) : ViewModel() {
 
-    private val _weather = MutableStateFlow<WeatherNow?>(null)
+    private data class Environment(val weather: WeatherNow?, val forecast: List<HourlyForecast>)
+    private data class Activity(val nowPlaying: NowPlaying?, val timer: TimerState, val notices: List<Notice>)
 
-    val uiState: StateFlow<AmbientUiState> = combine(
-        settingsRepository.settings,
-        _weather,
-        musicController.nowPlaying,
-    ) { settings, weather, nowPlaying ->
-        AmbientUiState(settings = settings, weather = weather, nowPlaying = nowPlaying)
+    private val environment = combine(weatherStore.current, weatherStore.forecast) { w, f -> Environment(w, f) }
+    private val activity = combine(musicController.nowPlaying, timerManager.state, noticeBoard.recent) { n, t, r -> Activity(n, t, r) }
+
+    val uiState: StateFlow<AmbientUiState> = combine(settingsRepository.settings, environment, activity) { settings, env, act ->
+        AmbientUiState(settings, env.weather, env.forecast, act.nowPlaying, act.timer, act.notices)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AmbientUiState())
 
     init {
-        viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            val lat = settings.weatherLat
-            val lon = settings.weatherLon
-            if (lat != null && lon != null) {
-                _weather.value = weatherProvider.current(lat, lon)
-            }
-        }
+        // Picks up whatever the Echo Show's own media session is doing right now.
+        musicController.refresh()
     }
 }

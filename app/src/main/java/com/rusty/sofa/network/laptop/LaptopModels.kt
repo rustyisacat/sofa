@@ -76,6 +76,9 @@ data class LaptopCommandResponse(
 data class LaptopPush(
     val kind: String, // "message" | "media" | "status" | "notification"
     val text: String = "",
+    /** For "notification": the sending app's name and the notification's summary line ([text] is its body). */
+    val app: String = "",
+    val title: String = "",
     val media: LaptopMediaState? = null,
     val status: LaptopStatus? = null,
 )

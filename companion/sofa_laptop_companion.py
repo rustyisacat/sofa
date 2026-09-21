@@ -480,6 +480,100 @@ def media_push_loop(token: str, interval: float = 4.0) -> None:
         time.sleep(interval)
 
 
+NOTIFICATIONS_FILE = CONFIG_DIR / "notifications.json"
+DEFAULT_NOTIFICATION_CONFIG = {
+    # Desktop notifications are forwarded to Sofa's Home banner / Ambient
+    # screen as they arrive. "all" forwards everything except `block`;
+    # "allowlist" forwards only apps named in `allow`. App names are matched
+    # case-insensitively against the notification's app_name (what
+    # `notify-send -a NAME` sets). Spotify is blocked by default - its
+    # per-track toasts just duplicate the Now card.
+    "enabled": True,
+    "mode": "all",
+    "allow": [],
+    "block": ["Spotify"],
+    "show_body": True,
+}
+NOTIFICATION_MATCH = "type='method_call',interface='org.freedesktop.Notifications',member='Notify'"
+
+
+def load_notification_config() -> dict:
+    if not NOTIFICATIONS_FILE.exists():
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        NOTIFICATIONS_FILE.write_text(json.dumps(DEFAULT_NOTIFICATION_CONFIG, indent=2))
+        return dict(DEFAULT_NOTIFICATION_CONFIG)
+    try:
+        return {**DEFAULT_NOTIFICATION_CONFIG, **json.loads(NOTIFICATIONS_FILE.read_text())}
+    except json.JSONDecodeError:
+        return dict(DEFAULT_NOTIFICATION_CONFIG)
+
+
+def should_forward_notification(app: str, summary: str, body: str, cfg: dict) -> bool:
+    if not cfg.get("enabled", True):
+        return False
+    if not (summary or body).strip():
+        return False
+    # This daemon's own notify() calls (LM Studio load results etc.) use
+    # notify-send with a "Sofa..." summary - never echo those back to Sofa.
+    if summary.startswith("Sofa"):
+        return False
+    name = app.strip().lower()
+    if name in {a.lower() for a in cfg.get("block", [])}:
+        return False
+    if cfg.get("mode") == "allowlist":
+        return name in {a.lower() for a in cfg.get("allow", [])}
+    return True
+
+
+def notification_watch_loop(token: str) -> None:
+    """Watches the session bus for org.freedesktop.Notifications.Notify calls
+    (from any app, to whichever daemon serves them) with `busctl monitor`,
+    which emits one JSON document per message - no PyGObject/dbus binding
+    needed, so this stays stdlib-only. Reconnects if the monitor dies."""
+    recent: dict[tuple, float] = {}
+    last_per_app: dict[str, float] = {}
+    while True:
+        try:
+            proc = subprocess.Popen(
+                ["busctl", "--user", "monitor", "--json=short", "--match", NOTIFICATION_MATCH],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            )
+        except FileNotFoundError:
+            print("busctl not installed - laptop notifications won't be forwarded")
+            return
+        try:
+            for line in proc.stdout:
+                try:
+                    data = json.loads(line)["payload"]["data"]
+                    app, _replaces, _icon, summary, body = data[0], data[1], data[2], data[3], data[4]
+                except (ValueError, KeyError, IndexError, TypeError):
+                    continue
+                cfg = load_notification_config()
+                if not should_forward_notification(app, summary, body, cfg):
+                    continue
+                now = time.monotonic()
+                key = (app, summary, body)
+                # Same text within 3s (apps re-send on update) or the same app
+                # more than once per second is noise, not two notifications.
+                if now - recent.get(key, -99) < 3 or now - last_per_app.get(app, -99) < 1:
+                    continue
+                recent[key] = last_per_app[app] = now
+                if len(recent) > 200:
+                    recent.clear()
+                host = known_sofa_host()
+                if not host:
+                    continue
+                push_to_sofa(
+                    host, SOFA_PUSH_PORT, token, "notification",
+                    app=app, title=summary[:120], text=(body[:240] if cfg.get("show_body", True) else ""),
+                )
+        except Exception as exc:  # noqa: BLE001 - never let the watcher die
+            print(f"notification watcher error: {exc}")
+        finally:
+            proc.kill()
+        time.sleep(5)
+
+
 class Handler(BaseHTTPRequestHandler):
     token: str = ""
 
@@ -595,6 +689,7 @@ def main():
 
     Handler.token = token
     threading.Thread(target=media_push_loop, args=(token,), daemon=True).start()
+    threading.Thread(target=notification_watch_loop, args=(token,), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     print(f"Sofa laptop companion listening on :{args.port} (token in {TOKEN_FILE})")
     try:

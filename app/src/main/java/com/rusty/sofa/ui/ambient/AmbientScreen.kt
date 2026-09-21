@@ -1,15 +1,19 @@
 package com.rusty.sofa.ui.ambient
 
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -18,14 +22,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,31 +50,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rusty.sofa.data.model.AppSettings
+import com.rusty.sofa.notifications.Notice
+import com.rusty.sofa.timer.TimerRunState
 import com.rusty.sofa.ui.theme.Dimens
 import com.rusty.sofa.ui.theme.SofaColors
+import com.rusty.sofa.weather.HourlyForecast
 import com.rusty.sofa.weather.weatherCodeLabel
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * A screensaver, not a screen with controls - there is exactly one
- * interaction: tap anywhere to leave. Everything else (auto-entry after
- * the configured idle timeout, exit routing back to Home) lives in
- * SofaNavHost, which is the only place that can see both the idle timer
- * and the nav back stack at once.
+ * The screensaver: one interaction only - tap anywhere to leave (auto-entry
+ * and exit routing live in SofaNavHost, the only place that can see both the
+ * idle timer and the back stack).
  *
- * Deliberately built from Sofa's own established typography/color tokens
- * (SofaTypography's already-tuned displayLarge, MaterialTheme.colorScheme)
- * rather than inventing new ad hoc sizes and colors for this one screen -
- * a first pass that did that (96sp raw text, a big animated gradient blob)
- * looked amateurish rather than premium. Scaling the existing displayLarge
- * style up, instead of replacing it, keeps the same tuned letter-spacing
- * ratio that makes it read as a real clock rather than "big system font."
+ * Built from Sofa's own type/colour tokens (a v1 with raw sizes and a big
+ * animated glow was rejected as looking amateurish) - everything here is
+ * restrained: the "wow" is the album-art backdrop while music plays, the
+ * rest is small, slow, and quiet. Because it's meant to sit lit for hours:
+ *  - content drifts a few dp every minute (burn-in / uneven-wear protection),
+ *  - it dims itself during the configured night hours,
+ *  - the clock crossfades on the minute instead of snapping.
  */
 @Composable
 fun AmbientScreen(viewModel: AmbientViewModel, onExit: () -> Unit) {
@@ -76,17 +100,21 @@ fun AmbientScreen(viewModel: AmbientViewModel, onExit: () -> Unit) {
         }
     }
 
-    // One small, restrained bit of motion - a slow breathing fade on the
-    // clock itself - so the screen reads as "alive" without resorting to
-    // a big animated background effect. 10s is slow enough to be restful,
-    // not distracting, for something meant to sit there for a while.
-    val infiniteTransition = rememberInfiniteTransition(label = "ambient-breathe")
-    val clockAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.82f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(5000, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
-        label = "clock-alpha",
-    )
+    val night = isNight(now, state.settings)
+    val nightDim by animateFloatAsState(if (night) 0.55f else 1f, tween(4000), label = "night-dim")
+
+    var driftIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            driftIndex = (driftIndex + 1) % DRIFT.size
+        }
+    }
+    val driftX by animateDpAsState(DRIFT[driftIndex].first.dp, tween(20_000), label = "drift-x")
+    val driftY by animateDpAsState(DRIFT[driftIndex].second.dp, tween(20_000), label = "drift-y")
+
+    val art = state.nowPlaying?.art
+    val hour = Calendar.getInstance().apply { time = now }.get(Calendar.HOUR_OF_DAY)
 
     Box(
         modifier = Modifier
@@ -94,60 +122,278 @@ fun AmbientScreen(viewModel: AmbientViewModel, onExit: () -> Unit) {
             .background(MaterialTheme.colorScheme.background)
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onExit),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(Dimens.screenPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        Backdrop(art = art, hour = hour, nightDim = nightDim)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = nightDim }
+                .offset(driftX, driftY)
+                .padding(horizontal = 40.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            val clockFmt = if (state.settings.clockFormat == "H24") "HH:mm" else "h:mm a"
-            Text(
-                SimpleDateFormat(clockFmt, Locale.getDefault()).format(now),
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 84.sp, letterSpacing = (-1.5).sp),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = clockAlpha),
-            )
-            Spacer(Modifier.height(Dimens.gapSmall))
-            Text(
-                SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val weather = state.weather
-            if (weather != null) {
-                Spacer(Modifier.height(Dimens.gapLarge))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
-                    Icon(
-                        ambientWeatherIconFor(weather.conditionCode),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.height(20.dp),
-                    )
-                    val temp = if (state.settings.tempUnit == "C") "${weather.tempC.toInt()}°C" else "${weather.tempF.toInt()}°F"
-                    Text(
-                        "$temp · ${weatherCodeLabel(weather.conditionCode)}",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+            val nowPlaying = state.nowPlaying
+            if (nowPlaying != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                        ClockBlock(now, state.settings, fontSize = 64.sp, align = Alignment.Start)
+                        Spacer(Modifier.height(Dimens.gapLarge))
+                        InfoBlock(state, now, align = Alignment.Start, showForecast = false)
+                    }
+                    ArtBlock(nowPlaying.title, nowPlaying.artist, nowPlaying.art)
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ClockBlock(now, state.settings, fontSize = 92.sp, align = Alignment.CenterHorizontally)
+                    Spacer(Modifier.height(Dimens.gapLarge))
+                    InfoBlock(state, now, align = Alignment.CenterHorizontally, showForecast = true)
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = state.nowPlaying != null,
-            enter = fadeIn(tween(600)),
-            exit = fadeOut(tween(600)),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Dimens.gapLarge * 2),
-        ) {
-            val nowPlaying = state.nowPlaying
-            if (nowPlaying != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
-                    Icon(Icons.Filled.MusicNote, contentDescription = null, tint = SofaColors.current.faintText, modifier = Modifier.height(16.dp))
-                    Text(
-                        "${nowPlaying.title}${if (nowPlaying.artist.isNotBlank()) " — ${nowPlaying.artist}" else ""}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SofaColors.current.faintText,
-                    )
+        NoticeOverlay(state.notices, modifier = Modifier.graphicsLayer { alpha = nightDim })
+    }
+}
+
+/** Slow offsets (dp) the content wanders between, one step per minute. */
+private val DRIFT = listOf(0 to 0, 14 to -8, -12 to 8, 8 to 12, -14 to -6, 0 to 6)
+
+private fun isNight(now: Date, settings: AppSettings): Boolean {
+    val cal = Calendar.getInstance().apply { time = now }
+    val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    val start = settings.nightModeStartMinute
+    val end = settings.nightModeEndMinute
+    return if (start > end) minute >= start || minute < end else minute in start until end
+}
+
+// ---------------------------------------------------------------------------
+// Backdrop
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun Backdrop(art: Bitmap?, hour: Int, nightDim: Float) {
+    val background = MaterialTheme.colorScheme.background
+    Crossfade(targetState = art, animationSpec = tween(1500), label = "ambient-backdrop") { current ->
+        if (current != null) {
+            // A 32px copy scaled up with bilinear filtering is a cheap,
+            // dependency-free blur that works on every Android version
+            // (Modifier.blur needs API 31+).
+            val blurred = remember(current) { Bitmap.createScaledBitmap(current, 32, 32, true).asImageBitmap() }
+            val tint = remember(current) { dominantColor(current) }
+            Box(Modifier.fillMaxSize()) {
+                Image(
+                    bitmap = blurred,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.Low,
+                    modifier = Modifier.fillMaxSize().alpha(0.55f * nightDim),
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.radialGradient(listOf(tint.copy(alpha = 0.22f * nightDim), Color.Transparent)),
+                    ),
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(background.copy(alpha = 0.50f), background.copy(alpha = 0.86f))),
+                    ),
+                )
+            }
+        } else {
+            // No music: a very faint wash whose hue follows the time of day.
+            val tone = when (hour) {
+                in 5..8 -> SofaColors.current.warn
+                in 9..16 -> MaterialTheme.colorScheme.tertiary
+                in 17..20 -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.secondary
+            }
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.Transparent, tone.copy(alpha = 0.10f * nightDim))),
+                ),
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.radialGradient(listOf(tone.copy(alpha = 0.08f * nightDim), Color.Transparent)),
+                ),
+            )
+        }
+    }
+}
+
+private fun dominantColor(bitmap: Bitmap): Color {
+    val average = Bitmap.createScaledBitmap(bitmap, 1, 1, true).getPixel(0, 0)
+    return Color(average)
+}
+
+// ---------------------------------------------------------------------------
+// Content blocks
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun ClockBlock(now: Date, settings: AppSettings, fontSize: androidx.compose.ui.unit.TextUnit, align: Alignment.Horizontal) {
+    val clockFmt = if (settings.clockFormat == "H24") "HH:mm" else "h:mm a"
+    val time = SimpleDateFormat(clockFmt, Locale.getDefault()).format(now)
+    Column(horizontalAlignment = align) {
+        // Crossfades when the minute changes rather than snapping.
+        AnimatedContent(
+            targetState = time,
+            transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(600)) },
+            label = "ambient-clock",
+        ) { text ->
+            Text(
+                text,
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = fontSize, lineHeight = fontSize * 1.05f, letterSpacing = (-1.5).sp),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Text(
+            SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun InfoBlock(state: AmbientUiState, now: Date, align: Alignment.Horizontal, showForecast: Boolean) {
+    val weather = state.weather
+    val celsius = state.settings.tempUnit == "C"
+    Column(horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+        if (weather != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                Icon(ambientWeatherIconFor(weather.conditionCode), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                val temp = if (celsius) "${weather.tempC.toInt()}°C" else "${weather.tempF.toInt()}°F"
+                Text("$temp · ${weatherCodeLabel(weather.conditionCode)}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
+            if (showForecast && state.forecast.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    state.forecast.take(6).forEach { AmbientForecastChip(it, celsius) }
                 }
             }
+        }
+        val timer = state.timer
+        if (timer.runState == TimerRunState.RUNNING) {
+            val remaining = ((timer.endsAtEpochMillis - now.time) / 1000).coerceAtLeast(0)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text(
+                    (timer.label.ifBlank { "Timer" }) + " · %d:%02d left".format(remaining / 60, remaining % 60),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmbientForecastChip(hourly: HourlyForecast, celsius: Boolean) {
+    val label = when (hourly.hour) {
+        0 -> "12A"
+        12 -> "12P"
+        in 1..11 -> "${hourly.hour}A"
+        else -> "${hourly.hour - 12}P"
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = SofaColors.current.faintText)
+        Icon(ambientWeatherIconFor(hourly.conditionCode), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f), modifier = Modifier.size(18.dp).padding(vertical = 2.dp))
+        Text(
+            if (celsius) "${hourly.tempC.toInt()}°" else "${hourly.tempF.toInt()}°",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ArtBlock(title: String, artist: String, art: Bitmap?) {
+    val shape = RoundedCornerShape(18.dp)
+    val image = remember(art) { art?.asImageBitmap() }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(210.dp)) {
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = "Album art",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(190.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+            )
+        } else {
+            Box(
+                Modifier.size(190.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
+            }
+        }
+        Spacer(Modifier.height(Dimens.gapMedium))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        if (artist.isNotBlank()) {
+            Text(artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+private const val NOTICE_SHOWN_MILLIS = 25_000L
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.NoticeOverlay(notices: List<Notice>, modifier: Modifier = Modifier) {
+    val latest = notices.lastOrNull()
+    // Only a notice that arrived while Ambient is up (or moments before)
+    // gets the card - old ones from before entering just count in the pill.
+    var shown by remember { mutableStateOf<Notice?>(null) }
+    LaunchedEffect(latest?.id) {
+        val notice = latest ?: return@LaunchedEffect
+        val age = System.currentTimeMillis() - notice.atMillis
+        if (age < NOTICE_SHOWN_MILLIS) {
+            shown = notice
+            delay(NOTICE_SHOWN_MILLIS - age)
+            if (shown?.id == notice.id) shown = null
+        }
+    }
+    AnimatedVisibility(
+        visible = shown != null,
+        enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { it / 2 },
+        exit = fadeOut(tween(800)),
+        modifier = modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+    ) {
+        shown?.let { notice ->
+            Column(
+                modifier = Modifier
+                    .width(380.dp)
+                    .clip(RoundedCornerShape(Dimens.cardCorner))
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(Dimens.cardCorner))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(notice.app.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, maxLines = 1)
+                if (notice.title.isNotBlank()) {
+                    Text(notice.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (notice.body.isNotBlank()) {
+                    Text(notice.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+    if (shown == null && notices.isNotEmpty()) {
+        Row(
+            modifier = modifier.align(Alignment.BottomEnd).padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = SofaColors.current.faintText, modifier = Modifier.size(16.dp))
+            Text("${notices.size}", style = MaterialTheme.typography.labelMedium, color = SofaColors.current.faintText)
         }
     }
 }

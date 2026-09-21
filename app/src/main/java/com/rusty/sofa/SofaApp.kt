@@ -19,6 +19,8 @@ import com.rusty.sofa.network.laptop.LaptopCommandRequest
 import com.rusty.sofa.network.laptop.LaptopListenerService
 import com.rusty.sofa.network.laptop.LaptopPushBus
 import com.rusty.sofa.network.laptop.RealLaptopController
+import com.rusty.sofa.notifications.NoticeBoard
+import com.rusty.sofa.weather.WeatherStore
 import com.rusty.sofa.network.roku.RealRokuController
 import com.rusty.sofa.network.roku.RokuDiscoveryService
 import com.rusty.sofa.smarthome.NoOpSmartHomeController
@@ -74,6 +76,9 @@ class SofaApp : Application() {
         private set
     lateinit var weatherProvider: OpenMeteoWeatherProvider
         private set
+    lateinit var weatherStore: WeatherStore
+        private set
+    val noticeBoard = NoticeBoard()
     lateinit var smartHomeController: NoOpSmartHomeController
         private set
     lateinit var automationEngine: AutomationEngine
@@ -97,6 +102,7 @@ class SofaApp : Application() {
         laptopController = RealLaptopController()
         musicController = AndroidMusicController(this, appScope)
         weatherProvider = OpenMeteoWeatherProvider()
+        weatherStore = WeatherStore(weatherProvider, settingsRepository, appScope).also { it.start() }
         smartHomeController = NoOpSmartHomeController()
         automationEngine = AutomationEngine(
             scope = appScope,
@@ -123,7 +129,10 @@ class SofaApp : Application() {
             LaptopPushBus.pushes.collect { push ->
                 when (push.kind) {
                     "media" -> musicController.applyLaptopMedia(push.media)
-                    "message", "notification" -> if (push.text.isNotBlank()) automationEngine.showMessage(push.text)
+                    "message" -> if (push.text.isNotBlank()) automationEngine.showMessage(push.text)
+                    "notification" -> if (settingsRepository.settings.first().laptopNotificationsEnabled) {
+                        noticeBoard.post(push.app.ifBlank { "Laptop" }, push.title, push.text)
+                    }
                 }
             }
         }

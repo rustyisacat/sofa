@@ -134,6 +134,16 @@ fun HomeScreen(
     // Automation rules can DISPLAY_MESSAGE/NOTIFICATION (see AutomationEngine)
     // with nowhere to actually show up until now - a rule firing silently had
     // no visible effect anywhere in the UI.
+    var noticeBanner by remember { mutableStateOf<com.rusty.sofa.notifications.Notice?>(null) }
+    LaunchedEffect(Unit) {
+        // Forwarded laptop notifications (see NoticeBoard) - held longer than
+        // an automation message since there's real content to read.
+        viewModel.noticeBoard.incoming.collect { notice ->
+            noticeBanner = notice
+            delay(7000)
+            if (noticeBanner?.id == notice.id) noticeBanner = null
+        }
+    }
     var automationBanner by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         viewModel.automationEngine.displayMessages.collect { message ->
@@ -252,8 +262,13 @@ fun HomeScreen(
             )
         }
 
-        automationBanner?.let { message ->
-            AutomationBanner(message, modifier = Modifier.align(Alignment.TopCenter).padding(top = Dimens.gapMedium))
+        val notice = noticeBanner
+        if (notice != null) {
+            NoticeBanner(notice, modifier = Modifier.align(Alignment.TopCenter).padding(top = Dimens.gapMedium))
+        } else {
+            automationBanner?.let { message ->
+                AutomationBanner(message, modifier = Modifier.align(Alignment.TopCenter).padding(top = Dimens.gapMedium))
+            }
         }
 
         if (showWifiQr) {
@@ -788,6 +803,19 @@ private fun QuickCard(
                     QuickIconButton(icon = Icons.Filled.Dashboard, label = "Layout", onClick = onEditLayout)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NoticeBanner(notice: com.rusty.sofa.notifications.Notice, modifier: Modifier = Modifier) {
+    SofaCard(modifier = modifier.padding(horizontal = Dimens.gapLarge).width(360.dp)) {
+        Text(notice.app.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, maxLines = 1)
+        if (notice.title.isNotBlank()) {
+            Text(notice.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (notice.body.isNotBlank()) {
+            Text(notice.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
