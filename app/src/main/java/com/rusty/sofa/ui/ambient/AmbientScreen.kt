@@ -113,7 +113,19 @@ fun AmbientScreen(viewModel: AmbientViewModel, onExit: () -> Unit) {
     val driftX by animateDpAsState(DRIFT[driftIndex].first.dp, tween(20_000), label = "drift-x")
     val driftY by animateDpAsState(DRIFT[driftIndex].second.dp, tween(20_000), label = "drift-y")
 
-    val art = state.nowPlaying?.art
+    // After a long stretch with no touches the album art (and its backdrop)
+    // goes away - a bright static cover in one spot for hours is exactly
+    // what wears a panel unevenly. Touching Sofa resets the idle clock, so
+    // the art is back next time Ambient comes up.
+    var idleMillis by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            idleMillis = viewModel.idleMillis()
+            delay(10_000)
+        }
+    }
+    val showArt = shouldShowArt(idleMillis, state.settings.ambientArtTimeoutMinutes)
+    val art = if (showArt) state.nowPlaying?.art else null
     val hour = Calendar.getInstance().apply { time = now }.get(Calendar.HOUR_OF_DAY)
 
     Box(
@@ -133,7 +145,8 @@ fun AmbientScreen(viewModel: AmbientViewModel, onExit: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             val nowPlaying = state.nowPlaying
-            if (nowPlaying != null) {
+            Crossfade(targetState = nowPlaying != null && showArt, animationSpec = tween(2500), label = "ambient-layout") { musicLayout ->
+            if (nowPlaying != null && musicLayout) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
@@ -151,7 +164,22 @@ fun AmbientScreen(viewModel: AmbientViewModel, onExit: () -> Unit) {
                     ClockBlock(now, state.settings, fontSize = 92.sp, align = Alignment.CenterHorizontally)
                     Spacer(Modifier.height(Dimens.gapLarge))
                     InfoBlock(state, now, align = Alignment.CenterHorizontally, showForecast = true)
+                    if (nowPlaying != null) {
+                        // Art has timed out - keep just a faint hint of what's playing.
+                        Spacer(Modifier.height(Dimens.gapMedium))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = SofaColors.current.faintText, modifier = Modifier.size(14.dp))
+                            Text(
+                                nowPlaying.title + if (nowPlaying.artist.isNotBlank()) " — ${nowPlaying.artist}" else "",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SofaColors.current.faintText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
+            }
             }
         }
 
@@ -161,6 +189,10 @@ fun AmbientScreen(viewModel: AmbientViewModel, onExit: () -> Unit) {
 
 /** Slow offsets (dp) the content wanders between, one step per minute. */
 private val DRIFT = listOf(0 to 0, 14 to -8, -12 to 8, 8 to 12, -14 to -6, 0 to 6)
+
+/** Art stays until [timeoutMinutes] of no touches; 0 (or less) means never hide it. */
+internal fun shouldShowArt(idleMillis: Long, timeoutMinutes: Int): Boolean =
+    timeoutMinutes <= 0 || idleMillis < timeoutMinutes * 60_000L
 
 private fun isNight(now: Date, settings: AppSettings): Boolean {
     val cal = Calendar.getInstance().apply { time = now }

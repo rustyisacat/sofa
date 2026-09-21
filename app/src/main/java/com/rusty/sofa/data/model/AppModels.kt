@@ -29,6 +29,11 @@ data class AppSettings(
     // Master switch for forwarding the laptop's desktop notifications to Sofa
     // (the daemon's own allow/block list lives in notifications.json on the laptop).
     val laptopNotificationsEnabled: Boolean = true,
+    // A bright static album cover sitting in the same spot for hours is what
+    // wears a panel unevenly - after this many minutes with no touches
+    // Ambient drops the art (and its backdrop) back to the plain clock
+    // layout. 0 = never.
+    val ambientArtTimeoutMinutes: Int = 25,
     val nightModeStartMinute: Int = 22 * 60,
     val nightModeEndMinute: Int = 7 * 60,
     val weatherLat: Double? = null,

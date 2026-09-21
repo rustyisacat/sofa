@@ -8,6 +8,7 @@ import com.rusty.sofa.music.MusicController
 import com.rusty.sofa.music.NowPlaying
 import com.rusty.sofa.notifications.NoticeBoard
 import com.rusty.sofa.notifications.Notice
+import com.rusty.sofa.system.UserActivityTracker
 import com.rusty.sofa.timer.TimerManager
 import com.rusty.sofa.timer.TimerState
 import com.rusty.sofa.weather.HourlyForecast
@@ -40,7 +41,12 @@ class AmbientViewModel(
     private val musicController: MusicController,
     timerManager: TimerManager,
     noticeBoard: NoticeBoard,
+    private val userActivityTracker: UserActivityTracker,
 ) : ViewModel() {
+
+    /** Milliseconds since anyone last touched Sofa - drives the "hide album art after a while" rule. */
+    fun idleMillis(): Long = userActivityTracker.idleMillis()
+
 
     private data class Environment(val weather: WeatherNow?, val forecast: List<HourlyForecast>)
     private data class Activity(val nowPlaying: NowPlaying?, val timer: TimerState, val notices: List<Notice>)

@@ -67,6 +67,7 @@ class SofaViewModelFactory(val app: SofaApp) : ViewModelProvider.Factory {
                 musicController = app.musicController,
                 timerManager = app.timerManager,
                 noticeBoard = app.noticeBoard,
+                userActivityTracker = app.userActivityTracker,
             ) as T
             LmStudioViewModel::class.java -> LmStudioViewModel(
                 settingsRepository = app.settingsRepository,

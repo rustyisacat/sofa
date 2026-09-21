@@ -266,6 +266,17 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
                     colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                 )
             }
+            Spacer(Modifier.height(Dimens.gapSmall))
+            Text("Hide album art after (no touches)", style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                listOf(5 to "5m", 15 to "15m", 25 to "25m", 60 to "60m", 0 to "Never").forEach { (minutes, label) ->
+                    PillButton(
+                        label = label,
+                        selected = state.settings.ambientArtTimeoutMinutes == minutes,
+                        onClick = { viewModel.updateSettings { it.copy(ambientArtTimeoutMinutes = minutes) } },
+                    )
+                }
+            }
             Spacer(Modifier.height(Dimens.gapMedium))
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
