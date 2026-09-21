@@ -22,6 +22,7 @@ import com.rusty.sofa.timer.TimerState
 import com.rusty.sofa.weather.HourlyForecast
 import com.rusty.sofa.weather.WeatherNow
 import com.rusty.sofa.weather.WeatherStore
+import com.rusty.sofa.notifications.Notice
 import com.rusty.sofa.notifications.NoticeBoard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,8 @@ data class HomeUiState(
      * loss, so Home draws nothing rather than showing them.
      */
     val loaded: Boolean = false,
+    /** Forwarded laptop notifications, oldest first (see NoticeBoard). */
+    val notices: List<Notice> = emptyList(),
 )
 
 data class LaptopUi(val online: Boolean, val status: LaptopStatus?)
@@ -102,9 +105,9 @@ class HomeViewModel(
         if (config.host.isBlank()) null else LaptopUi(conn == LaptopConnState.CONNECTED, status)
     }
 
-    private data class NowAndLaptop(val nowPlaying: NowPlaying?, val laptop: LaptopUi?)
+    private data class NowAndLaptop(val nowPlaying: NowPlaying?, val laptop: LaptopUi?, val notices: List<Notice>)
 
-    private val nowAndLaptop = combine(musicController.nowPlaying, laptopUi) { np, l -> NowAndLaptop(np, l) }
+    private val nowAndLaptop = combine(musicController.nowPlaying, laptopUi, noticeBoard.recent) { np, l, n -> NowAndLaptop(np, l, n) }
 
     val uiState: StateFlow<HomeUiState> = combine(
         settingsRepository.settings,
@@ -126,6 +129,7 @@ class HomeViewModel(
             nextAssignmentName = ra.nextAssignmentName,
             laptop = nl.laptop,
             loaded = true,
+            notices = nl.notices,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 

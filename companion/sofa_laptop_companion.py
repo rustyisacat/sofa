@@ -494,7 +494,39 @@ DEFAULT_NOTIFICATION_CONFIG = {
     "block": ["Spotify"],
     "show_body": True,
 }
+NOTIFICATION_APPS_FILE = CONFIG_DIR / "notification_apps.json"
 NOTIFICATION_MATCH = "type='method_call',interface='org.freedesktop.Notifications',member='Notify'"
+
+_seen_apps: list[str] | None = None
+
+
+def load_seen_notification_apps() -> list[str]:
+    """Every app name that's ever sent a notification while the daemon was
+    watching - recorded *before* filtering, so the desktop GUI can offer
+    apps that are currently blocked too (otherwise you could never
+    un-block one you'd never see again)."""
+    try:
+        data = json.loads(NOTIFICATION_APPS_FILE.read_text())
+        return [a for a in data if isinstance(a, str)]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def record_seen_notification_app(app: str) -> None:
+    global _seen_apps
+    name = app.strip()
+    if not name:
+        return
+    if _seen_apps is None:
+        _seen_apps = load_seen_notification_apps()
+    if name.lower() in {a.lower() for a in _seen_apps}:
+        return
+    _seen_apps = (_seen_apps + [name])[-100:]
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        NOTIFICATION_APPS_FILE.write_text(json.dumps(sorted(_seen_apps, key=str.lower), indent=2))
+    except OSError:
+        pass
 
 
 def load_notification_config() -> dict:
@@ -548,6 +580,8 @@ def notification_watch_loop(token: str) -> None:
                     app, _replaces, _icon, summary, body = data[0], data[1], data[2], data[3], data[4]
                 except (ValueError, KeyError, IndexError, TypeError):
                     continue
+                if not summary.startswith("Sofa"):
+                    record_seen_notification_app(app)
                 cfg = load_notification_config()
                 if not should_forward_notification(app, summary, body, cfg):
                     continue

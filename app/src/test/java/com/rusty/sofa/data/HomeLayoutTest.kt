@@ -15,7 +15,7 @@ class HomeLayoutTest {
     fun `default layout has the original two columns`() {
         val layout = HomeLayout()
         assertEquals(listOf(HomeCardIds.CLOCK, HomeCardIds.STATUS, HomeCardIds.NOW), ids(layout, 0))
-        assertEquals(listOf(HomeCardIds.MODES, HomeCardIds.QUICK), ids(layout, 1))
+        assertEquals(listOf(HomeCardIds.MODES, HomeCardIds.QUICK, HomeCardIds.NOTICES), ids(layout, 1))
     }
 
     @Test
@@ -39,7 +39,7 @@ class HomeLayoutTest {
     fun `moving to the other column appends it there`() {
         val moved = HomeLayout().moveToOtherColumn(HomeCardIds.NOW)
         assertEquals(listOf(HomeCardIds.CLOCK, HomeCardIds.STATUS), ids(moved, 0))
-        assertEquals(listOf(HomeCardIds.MODES, HomeCardIds.QUICK, HomeCardIds.NOW), ids(moved, 1))
+        assertEquals(listOf(HomeCardIds.MODES, HomeCardIds.QUICK, HomeCardIds.NOTICES, HomeCardIds.NOW), ids(moved, 1))
     }
 
     @Test
@@ -93,5 +93,15 @@ class HomeLayoutTest {
         assertEquals(1, saved.cards.count { it.id == HomeCardIds.NOW })
         assertEquals(1, saved.card(HomeCardIds.NOW)!!.column)
         assertTrue(saved.card(HomeCardIds.NOW)!!.weight >= HomeLayout.MIN_WEIGHT)
+    }
+
+    @Test
+    fun `a card added by a later version arrives hidden in an already arranged layout`() {
+        val oldLayout = HomeLayout(
+            cards = HomeLayout.DEFAULT_CARDS.filter { it.id != HomeCardIds.NOTICES },
+        ).normalized()
+        assertTrue(oldLayout.card(HomeCardIds.NOTICES)!!.hidden)
+        // ...while the untouched default layout has it visible.
+        assertTrue(!HomeLayout().normalized().card(HomeCardIds.NOTICES)!!.hidden)
     }
 }

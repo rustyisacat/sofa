@@ -9,6 +9,7 @@ object HomeCardIds {
     const val NOW = "now"
     const val MODES = "modes"
     const val QUICK = "quick"
+    const val NOTICES = "notices"
 
     val LABELS = mapOf(
         CLOCK to "Clock & weather",
@@ -16,6 +17,7 @@ object HomeCardIds {
         NOW to "Now",
         MODES to "Modes",
         QUICK to "Quick controls",
+        NOTICES to "Notifications",
     )
 }
 
@@ -55,7 +57,11 @@ data class HomeLayout(
     fun normalized(): HomeLayout {
         val known = cards.filter { it.id in HomeCardIds.LABELS }.distinctBy { it.id }
             .map { it.copy(column = it.column.coerceIn(0, 1), weight = it.weight.coerceAtLeast(MIN_WEIGHT)) }
-        val missing = DEFAULT_CARDS.filter { d -> known.none { it.id == d.id } }
+        // A card added by a later app version arrives *hidden* in a layout
+        // that was already arranged - it shows up as a "+ Name" chip in edit
+        // mode instead of silently squeezing everything you'd sized. (A
+        // brand-new install/Reset gets it visible via DEFAULT_CARDS.)
+        val missing = DEFAULT_CARDS.filter { d -> known.none { it.id == d.id } }.map { it.copy(hidden = true) }
         return HomeLayout(leftFraction.coerceIn(MIN_LEFT_FRACTION, MAX_LEFT_FRACTION), known + missing)
     }
 
@@ -127,7 +133,8 @@ data class HomeLayout(
             HomeCardConfig(HomeCardIds.STATUS, column = 0, weight = 97f),
             HomeCardConfig(HomeCardIds.NOW, column = 0, weight = 105f),
             HomeCardConfig(HomeCardIds.MODES, column = 1, weight = 68f),
-            HomeCardConfig(HomeCardIds.QUICK, column = 1, weight = 302f),
+            HomeCardConfig(HomeCardIds.QUICK, column = 1, weight = 232f),
+            HomeCardConfig(HomeCardIds.NOTICES, column = 1, weight = 100f),
         )
     }
 }

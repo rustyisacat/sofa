@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sofa Shortcut Manager - a small desktop GUI with two pages:
+"""Sofa Shortcut Manager - a small desktop GUI with three pages:
 
 Shortcuts page - manages Coding Mode's laptop-side shortcuts
 (shortcuts.json) instead of hand-editing JSON. Two ways to add a tile:
@@ -23,6 +23,11 @@ over the LAN via LaptopListenerService (network/laptop/
 LaptopListenerService.kt), reusing the same pairing token already in the
 daemon's own token file - set Sofa's IP once via the connection icon in
 the header, no separate secret to manage.
+
+Notifications page - per-app control over which of this laptop's desktop
+notifications the daemon forwards to Sofa (writes notifications.json, which
+the daemon re-reads on every notification; app names come from the ones it
+has actually seen, kept in notification_apps.json).
 
 Requires PyGObject + GTK4 + libadwaita (already present on a typical
 GNOME/KDE/Hyprland-with-portals Linux desktop - this is an interactively
@@ -847,6 +852,44 @@ class MainWindow(Adw.ApplicationWindow):
         automation_page.append(automation_scroller)
         self.stack.add_titled(automation_page, "automation", "Automation")
 
+        # --- Notifications page ---
+        notif_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=16, margin_bottom=16, margin_start=16, margin_end=16)
+        notif_page.append(Gtk.Label(
+            label="Choose which of this laptop's desktop notifications are forwarded to Sofa's Home card, banner and "
+                  "Ambient screen. Changes apply to the next notification - no restart needed.",
+            wrap=True, xalign=0, css_classes=["dim-label"],
+        ))
+        notif_scroller = Gtk.ScrolledWindow(vexpand=True)
+        notif_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+
+        general_group = Adw.PreferencesGroup()
+        self.notif_enabled = Adw.SwitchRow(title="Forward laptop notifications to Sofa")
+        self.notif_enabled.connect("notify::active", lambda r, _p: self._save_notif(lambda c: c.__setitem__("enabled", r.get_active())))
+        general_group.add(self.notif_enabled)
+        self.notif_body = Adw.SwitchRow(title="Include the message text", subtitle="Off sends just the title and app name")
+        self.notif_body.connect("notify::active", lambda r, _p: self._save_notif(lambda c: c.__setitem__("show_body", r.get_active())))
+        general_group.add(self.notif_body)
+        self.notif_mode = Adw.ComboRow(title="Which apps")
+        self.notif_mode.set_model(Gtk.StringList.new(["All apps except the ones switched off", "Only the apps switched on"]))
+        self.notif_mode.connect("notify::selected", lambda *_: self._on_notif_mode_changed())
+        general_group.add(self.notif_mode)
+        notif_content.append(general_group)
+
+        self.apps_group = Adw.PreferencesGroup(title="Apps")
+        self._app_rows: list[Adw.SwitchRow] = []
+        notif_content.append(self.apps_group)
+
+        add_group = Adw.PreferencesGroup()
+        self.add_app_entry = Adw.EntryRow(title="Add an app by name", show_apply_button=True)
+        self.add_app_entry.connect("apply", self._on_add_app)
+        add_group.add(self.add_app_entry)
+        notif_content.append(add_group)
+
+        notif_scroller.set_child(notif_content)
+        notif_page.append(notif_scroller)
+        self.stack.add_titled(notif_page, "notifications", "Notifications")
+        self._notif_loading = False
+
         self.stack.connect("notify::visible-child-name", lambda *_: self._on_page_changed())
 
         self.toast_overlay.set_child(self.stack)
@@ -859,8 +902,13 @@ class MainWindow(Adw.ApplicationWindow):
         page = self.stack.get_visible_child_name()
         self.add_btn.set_tooltip_text("Add shortcut" if page == "shortcuts" else "New automation")
         self.add_btn.set_icon_name("list-add-symbolic")
+        # The + button means "add shortcut" / "new automation" - it has no
+        # meaning on the Notifications page (that page adds apps inline).
+        self.add_btn.set_visible(page != "notifications")
         if page == "automation":
             self.refresh_rules()
+        elif page == "notifications":
+            self.refresh_notifications()
 
     def _on_add_clicked(self, _btn):
         if self.stack.get_visible_child_name() == "automation":
@@ -912,6 +960,78 @@ class MainWindow(Adw.ApplicationWindow):
         save_config(data)
         self.refresh_list()
         self.toast_overlay.add_toast(Adw.Toast(title=f"Deleted “{label}”"))
+
+    # --- Notifications page ---
+
+    @staticmethod
+    def _app_forwarded(name: str, cfg: dict) -> bool:
+        lower = name.lower()
+        if cfg.get("mode") == "allowlist":
+            return lower in {a.lower() for a in cfg.get("allow", [])}
+        return lower not in {a.lower() for a in cfg.get("block", [])}
+
+    def _save_notif(self, mutate) -> None:
+        if self._notif_loading:
+            return
+        cfg = companion.load_notification_config()
+        mutate(cfg)
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        companion.NOTIFICATIONS_FILE.write_text(json.dumps(cfg, indent=2))
+
+    def _on_notif_mode_changed(self) -> None:
+        if self._notif_loading:
+            return
+        allowlist = self.notif_mode.get_selected() == 1
+        self._save_notif(lambda c: c.__setitem__("mode", "allowlist" if allowlist else "all"))
+        # A switch means "forwarded" either way, but which list backs it just
+        # changed, so re-read every row from the saved config.
+        self.refresh_notifications()
+
+    def _on_app_toggled(self, name: str, forwarded: bool) -> None:
+        def mutate(cfg: dict) -> None:
+            key = "allow" if cfg.get("mode") == "allowlist" else "block"
+            names = [a for a in cfg.get(key, []) if a.lower() != name.lower()]
+            # allowlist: on = listed; blocklist: off = listed.
+            listed = forwarded if key == "allow" else not forwarded
+            if listed:
+                names.append(name)
+            cfg[key] = names
+        self._save_notif(mutate)
+
+    def _on_add_app(self, entry) -> None:
+        name = entry.get_text().strip()
+        if name:
+            companion.record_seen_notification_app(name)
+            entry.set_text("")
+            self.refresh_notifications()
+
+    def refresh_notifications(self) -> None:
+        self._notif_loading = True
+        try:
+            cfg = companion.load_notification_config()
+            self.notif_enabled.set_active(bool(cfg.get("enabled", True)))
+            self.notif_body.set_active(bool(cfg.get("show_body", True)))
+            self.notif_mode.set_selected(1 if cfg.get("mode") == "allowlist" else 0)
+
+            for row in self._app_rows:
+                self.apps_group.remove(row)
+            self._app_rows = []
+
+            merged: dict[str, str] = {}
+            for name in [*companion.load_seen_notification_apps(), *cfg.get("block", []), *cfg.get("allow", [])]:
+                merged.setdefault(name.lower(), name)
+            for name in sorted(merged.values(), key=str.lower):
+                row = Adw.SwitchRow(title=name)
+                row.set_active(self._app_forwarded(name, cfg))
+                row.connect("notify::active", lambda r, _p, n=name: self._on_app_toggled(n, r.get_active()))
+                self.apps_group.add(row)
+                self._app_rows.append(row)
+            self.apps_group.set_description(
+                "" if self._app_rows else
+                "No app has sent a notification since the daemon started watching - they'll appear here as they do, or add one by name below."
+            )
+        finally:
+            self._notif_loading = False
 
     # --- Automation page ---
 

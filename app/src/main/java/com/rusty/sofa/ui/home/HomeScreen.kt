@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode
@@ -197,6 +198,7 @@ fun HomeScreen(
                 onTv = { viewModel.setMode(SofaMode.TV); onOpenTv() },
                 onCoding = { viewModel.setMode(SofaMode.CODING); onOpenCoding() },
             )
+            HomeCardIds.NOTICES -> NoticesCard(state.notices, now.time, onClear = { viewModel.noticeBoard.clear() })
             HomeCardIds.QUICK -> QuickCard(
                 viewModel = viewModel,
                 onOpenSettings = onOpenSettings,
@@ -713,6 +715,85 @@ private fun ExpandedMusic(nowPlaying: NowPlaying, w: Dp, h: Dp, viewModel: HomeV
             Spacer(Modifier.height(Dimens.gapSmall))
             TransportRow(nowPlaying, viewModel, size = 34.dp)
         }
+    }
+}
+
+@Composable
+private fun NoticesCard(notices: List<com.rusty.sofa.notifications.Notice>, nowMillis: Long, onClear: () -> Unit) {
+    SofaCard(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val h = maxHeight
+            val showHeader = h >= 70.dp
+            Column {
+                if (showHeader) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Notifications",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (notices.isNotEmpty()) {
+                            Text(
+                                "Clear",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onClear)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(Dimens.gapSmall))
+                }
+                if (notices.isEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                        Icon(Icons.Filled.NotificationsNone, contentDescription = null, tint = SofaColors.current.faintText, modifier = Modifier.size(18.dp))
+                        Text("Nothing new", style = MaterialTheme.typography.bodyMedium, color = SofaColors.current.faintText)
+                    }
+                } else {
+                    val rowHeight = 46.dp
+                    val room = h - (if (showHeader) 30.dp else 0.dp)
+                    val count = (room / rowHeight).toInt().coerceIn(1, notices.size)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        notices.asReversed().take(count).forEach { notice -> NoticeRow(notice, nowMillis) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeRow(notice: com.rusty.sofa.notifications.Notice, nowMillis: Long) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                notice.app.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(noticeAge(notice.atMillis, nowMillis), style = MaterialTheme.typography.labelSmall, color = SofaColors.current.faintText)
+        }
+        if (notice.title.isNotBlank()) {
+            Text(notice.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (notice.body.isNotBlank()) {
+            Text(notice.body, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private fun noticeAge(atMillis: Long, nowMillis: Long): String {
+    val minutes = ((nowMillis - atMillis) / 60_000).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "now"
+        minutes < 60 -> "${minutes}m"
+        else -> "${minutes / 60}h"
     }
 }
 
