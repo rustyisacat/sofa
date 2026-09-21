@@ -236,22 +236,54 @@ private fun Backdrop(art: Bitmap?, hour: Int, nightDim: Float) {
                 )
             }
         } else {
-            // No music: a very faint wash whose hue follows the time of day.
-            val tone = when (hour) {
-                in 5..8 -> SofaColors.current.warn
-                in 9..16 -> MaterialTheme.colorScheme.tertiary
-                in 17..20 -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.secondary
+            // No art backdrop (no music, or the art timed out): slow drifting
+            // colour, hue following the time of day - never a static image.
+            val tones = when (hour) {
+                in 5..8 -> listOf(SofaColors.current.warn, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary)
+                in 9..16 -> listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                in 17..20 -> listOf(MaterialTheme.colorScheme.primary, SofaColors.current.warn, MaterialTheme.colorScheme.secondary)
+                else -> listOf(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
             }
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.Transparent, tone.copy(alpha = 0.10f * nightDim))),
+            DriftingGlow(tones, nightDim)
+        }
+    }
+}
+
+/**
+ * A few huge, very soft colour blobs wandering slowly around the screen on
+ * out-of-sync loops of roughly 70-120 seconds. Deliberately restrained
+ * (low alpha, no hard edges, nothing that reads as an animation) - it's
+ * there so a screen that sits lit all night keeps moving instead of holding
+ * one image. Time is sampled ~4x/sec rather than every frame: at this speed
+ * the eye can't tell, and it keeps an always-on panel cool.
+ */
+@Composable
+private fun DriftingGlow(tones: List<Color>, nightDim: Float) {
+    var seconds by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = System.nanoTime()
+        while (true) {
+            seconds = (System.nanoTime() - start) / 1_000_000_000f
+            delay(250)
+        }
+    }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val t = seconds // read here so only drawing (not composition) re-runs
+        val twoPi = (2 * Math.PI).toFloat()
+        tones.forEachIndexed { i, tone ->
+            val phase = i * 2.1f
+            val cx = size.width * (0.5f + 0.36f * kotlin.math.sin(t * twoPi / 165f * (1f + 0.23f * i) + phase))
+            val cy = size.height * (0.5f + 0.32f * kotlin.math.cos(t * twoPi / 210f * (1f + 0.17f * i) + phase * 1.3f))
+            val radius = size.minDimension * (0.78f + 0.12f * kotlin.math.sin(t * twoPi / 115f + phase))
+            val center = androidx.compose.ui.geometry.Offset(cx, cy)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(tone.copy(alpha = 0.15f * nightDim), Color.Transparent),
+                    center = center,
+                    radius = radius,
                 ),
-            )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.radialGradient(listOf(tone.copy(alpha = 0.08f * nightDim), Color.Transparent)),
-                ),
+                radius = radius,
+                center = center,
             )
         }
     }

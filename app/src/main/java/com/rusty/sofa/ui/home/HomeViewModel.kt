@@ -46,6 +46,13 @@ data class HomeUiState(
     val nextAssignmentName: String? = null,
     /** Null when no laptop is paired at all (blank host) - Home hides the row entirely rather than showing a permanent "offline". */
     val laptop: LaptopUi? = null,
+    /**
+     * False until the first real emission from the saved settings/repositories.
+     * Until then every field above is a placeholder default ("Offline", "no
+     * location set", no laptop) that looks like real - and alarming - data
+     * loss, so Home draws nothing rather than showing them.
+     */
+    val loaded: Boolean = false,
 )
 
 data class LaptopUi(val online: Boolean, val status: LaptopStatus?)
@@ -118,6 +125,7 @@ class HomeViewModel(
             nowPlaying = nl.nowPlaying,
             nextAssignmentName = ra.nextAssignmentName,
             laptop = nl.laptop,
+            loaded = true,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 

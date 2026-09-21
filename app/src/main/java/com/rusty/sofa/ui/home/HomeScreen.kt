@@ -122,6 +122,12 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
+    // Saved settings haven't arrived yet - draw nothing instead of the
+    // placeholder defaults (see HomeUiState.loaded).
+    if (!state.loaded) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
     var now by remember { mutableStateOf(Date()) }
     var showWifiQr by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
