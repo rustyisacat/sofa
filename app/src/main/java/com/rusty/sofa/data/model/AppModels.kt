@@ -41,6 +41,8 @@ data class AppSettings(
     // model's laptop-daemon shortcut key (see ui/lmstudio/LmStudioModels.kt) -
     // purely a Sofa-side note, never sent to the laptop.
     val lmStudioNotes: Map<String, String> = emptyMap(),
+    // Which Home cards are shown/hidden, where, and how big - see HomeLayout.
+    val homeLayout: HomeLayout = HomeLayout(),
 )
 
 @Serializable

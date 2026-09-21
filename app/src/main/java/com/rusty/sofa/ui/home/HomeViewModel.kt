@@ -150,6 +150,10 @@ class HomeViewModel(
         }
     }
 
+    fun saveHomeLayout(layout: com.rusty.sofa.data.model.HomeLayout) {
+        viewModelScope.launch { settingsRepository.updateSettings { it.copy(homeLayout = layout) } }
+    }
+
     fun refreshDeviceStatus() {
         networkStatusMonitor.refresh()
     }

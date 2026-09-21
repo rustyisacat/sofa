@@ -6,14 +6,18 @@ import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import com.rusty.sofa.network.laptop.LaptopCommand
 import com.rusty.sofa.network.laptop.LaptopMediaState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 data class NowPlaying(
     val title: String = "",
     val artist: String = "",
     val isPlaying: Boolean = false,
     val source: String = "", // "device" | "laptop"
+    /** Album art when the player exposes any - null falls back to a music-note badge. */
+    val art: android.graphics.Bitmap? = null,
 )
 
 interface MusicController {
@@ -31,7 +35,7 @@ interface MusicController {
  * any Android device once Sofa is registered as one. If access hasn't been
  * granted, [nowPlaying] simply stays null rather than crashing.
  */
-class AndroidMusicController(private val context: Context) : MusicController {
+class AndroidMusicController(private val context: Context, private val scope: CoroutineScope) : MusicController {
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
     override val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying
 
@@ -47,10 +51,27 @@ class AndroidMusicController(private val context: Context) : MusicController {
     var laptopCommandSender: ((LaptopCommand) -> Unit)? = null
 
     fun applyLaptopMedia(media: LaptopMediaState?) {
-        laptopNowPlaying = media?.takeIf { it.track.isNotBlank() }?.let {
-            NowPlaying(title = it.track, artist = it.artist, isPlaying = it.isPlaying, source = "laptop")
+        val previous = laptopNowPlaying
+        val next = media?.takeIf { it.track.isNotBlank() }?.let {
+            // Same track as before: keep the art we already have instead of
+            // flashing back to the placeholder on every play/pause push.
+            val keptArt = previous?.takeIf { p -> p.title == it.track && p.artist == it.artist }?.art
+            NowPlaying(title = it.track, artist = it.artist, isPlaying = it.isPlaying, source = "laptop", art = keptArt)
         }
+        laptopNowPlaying = next
         publish()
+        if (media != null && next != null && next.art == null) {
+            scope.launch {
+                val art = media.artData.takeIf { it.isNotBlank() }?.let { ArtLoader.decodeBase64(it) }
+                    ?: media.artUrl.takeIf { it.isNotBlank() }?.let { ArtLoader.fetch(it) }
+                // Only apply if that track is still the one showing.
+                val current = laptopNowPlaying
+                if (art != null && current != null && current.title == next.title && current.artist == next.artist) {
+                    laptopNowPlaying = current.copy(art = art)
+                    publish()
+                }
+            }
+        }
     }
 
     private fun publish() {
@@ -80,13 +101,39 @@ class AndroidMusicController(private val context: Context) : MusicController {
             publish()
             return
         }
+        val title = metadata.getString(android.media.MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+        val artist = metadata.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+        val previous = deviceNowPlaying?.takeIf { it.title == title && it.artist == artist }
+        val embeddedArt = previous?.art
+            ?: listOf(
+                android.media.MediaMetadata.METADATA_KEY_ALBUM_ART,
+                android.media.MediaMetadata.METADATA_KEY_ART,
+                android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON,
+            ).firstNotNullOfOrNull { metadata.getBitmap(it) }
         deviceNowPlaying = NowPlaying(
-            title = metadata.getString(android.media.MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
-            artist = metadata.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
+            title = title,
+            artist = artist,
             isPlaying = playback?.state == PlaybackState.STATE_PLAYING,
             source = "device",
+            art = embeddedArt,
         )
         publish()
+        if (embeddedArt == null) {
+            // Some players only expose art as a URI - fetch http(s) ones in the background.
+            val uri = listOf(
+                android.media.MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+                android.media.MediaMetadata.METADATA_KEY_ART_URI,
+                android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
+            ).firstNotNullOfOrNull { metadata.getString(it)?.takeIf { u -> u.isNotBlank() } }
+            if (uri != null) scope.launch {
+                val art = ArtLoader.fetch(uri)
+                val current = deviceNowPlaying
+                if (art != null && current != null && current.title == title && current.artist == artist) {
+                    deviceNowPlaying = current.copy(art = art)
+                    publish()
+                }
+            }
+        }
     }
 
     override fun playPause() {

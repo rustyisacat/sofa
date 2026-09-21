@@ -95,7 +95,7 @@ class SofaApp : Application() {
         rokuController = RealRokuController(appScope)
         rokuDiscoveryService = RokuDiscoveryService(this)
         laptopController = RealLaptopController()
-        musicController = AndroidMusicController(this)
+        musicController = AndroidMusicController(this, appScope)
         weatherProvider = OpenMeteoWeatherProvider()
         smartHomeController = NoOpSmartHomeController()
         automationEngine = AutomationEngine(

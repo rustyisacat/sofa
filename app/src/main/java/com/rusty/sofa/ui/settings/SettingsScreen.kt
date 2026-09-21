@@ -284,6 +284,20 @@ private fun GeneralSettings(viewModel: SettingsViewModel, state: SettingsUiState
             }
         }
         SofaCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Home layout", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Long-press Home (or tap Layout in Quick Controls) to hide, resize and move cards. " +
+                    "If something's gone missing, this brings every card back in its original place.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Dimens.gapSmall))
+            PillButton(
+                label = "Reset Home layout",
+                onClick = { viewModel.updateSettings { it.copy(homeLayout = com.rusty.sofa.data.model.HomeLayout()) } },
+            )
+        }
+        SofaCard(modifier = Modifier.fillMaxWidth()) {
             Text("Wifi QR code (Home)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "Android has no way to read your connected network's password automatically - enter it once here " +

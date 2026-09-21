@@ -420,13 +420,40 @@ def known_sofa_host() -> str:
 
 def get_media_fast() -> dict:
     """One playerctl call instead of get_media()'s four - this runs on a
-    timer, /status doesn't."""
-    ok, out = run(["playerctl", "metadata", "--format", "{{title}}\t{{artist}}\t{{album}}\t{{status}}"], timeout=3)
-    empty = {"track": "", "artist": "", "album": "", "isPlaying": False}
+    timer, /status doesn't. Status goes first in the format string because
+    run() strips the output: a leading empty field (blank title) would
+    otherwise get eaten and shift every later field over.
+
+    Also carries the cover: http(s) URLs (Spotify etc.) pass through for Sofa
+    to download itself, but local `file://` art is inlined as base64 since
+    the Echo Show can't read this laptop's filesystem (skipped past ~400KB -
+    a bigger cover isn't worth stalling a push over)."""
+    ok, out = run(
+        ["playerctl", "metadata", "--format", "{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{mpris:artUrl}}"],
+        timeout=3,
+    )
+    empty = {"track": "", "artist": "", "album": "", "isPlaying": False, "artUrl": "", "artData": ""}
     if not ok or "\t" not in out:
         return empty
-    parts = (out.split("\t") + ["", "", "", ""])[:4]
-    return {"track": parts[0], "artist": parts[1], "album": parts[2], "isPlaying": parts[3].strip().lower() == "playing"}
+    status, title, artist, album, art = (out.split("\t") + ["", "", "", "", ""])[:5]
+    media = {
+        "track": title, "artist": artist, "album": album,
+        "isPlaying": status.strip().lower() == "playing",
+        "artUrl": "", "artData": "",
+    }
+    art = art.strip()
+    if art.startswith(("http://", "https://")):
+        media["artUrl"] = art
+    elif art.startswith("file://"):
+        try:
+            from urllib.parse import unquote, urlparse
+            path = Path(unquote(urlparse(art).path))
+            if path.is_file() and path.stat().st_size <= 400_000:
+                import base64
+                media["artData"] = base64.b64encode(path.read_bytes()).decode()
+        except OSError:
+            pass
+    return media
 
 
 def media_push_loop(token: str, interval: float = 4.0) -> None:
@@ -435,14 +462,19 @@ def media_push_loop(token: str, interval: float = 4.0) -> None:
     laptop music when nothing's playing on the Echo Show itself."""
     last: dict | None = None
     last_host = ""
+    last_push = 0.0
     while True:
         try:
             host = known_sofa_host()
             if host:
                 media = get_media_fast()
-                if media != last or host != last_host:
+                # Also re-push every 30s even if nothing changed: Sofa keeps
+                # this only in memory, so after an app restart it would show
+                # nothing until the track next changed.
+                stale = time.monotonic() - last_push > 30
+                if media != last or host != last_host or stale:
                     if push_to_sofa(host, SOFA_PUSH_PORT, token, "media", media=media):
-                        last, last_host = media, host
+                        last, last_host, last_push = media, host, time.monotonic()
         except Exception as exc:  # noqa: BLE001 - never let the watcher die
             print(f"media push loop error: {exc}")
         time.sleep(interval)

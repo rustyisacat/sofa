@@ -34,6 +34,10 @@ data class LaptopMediaState(
     val artist: String = "",
     val album: String = "",
     val isPlaying: Boolean = false,
+    /** http(s) cover URL from the player (Spotify etc.) - Sofa downloads it itself. */
+    val artUrl: String = "",
+    /** Base64 cover bytes, inlined by the daemon for local `file://` art the Echo Show can't reach. */
+    val artData: String = "",
 )
 
 @Serializable

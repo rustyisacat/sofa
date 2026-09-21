@@ -2,10 +2,16 @@ package com.rusty.sofa.ui.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -27,10 +34,14 @@ import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -40,6 +51,7 @@ import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.Timer
@@ -47,17 +59,21 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,9 +81,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import com.rusty.sofa.data.model.ConnState
+import com.rusty.sofa.data.model.HomeCardConfig
+import com.rusty.sofa.data.model.HomeCardIds
+import com.rusty.sofa.data.model.HomeLayout
 import com.rusty.sofa.data.model.SofaMode
+import com.rusty.sofa.music.NowPlaying
 import com.rusty.sofa.timer.TimerRunState
 import com.rusty.sofa.util.renderQrBitmap
 import com.rusty.sofa.util.wifiQrContent
@@ -116,32 +143,316 @@ fun HomeScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // --- Layout editing -------------------------------------------------
+    // Edits go to a local copy (dragging a boundary fires every frame - far
+    // too chatty for DataStore) and are saved on Done / when leaving Home.
+    // localLayout keeps showing until the saved flow catches up with it, so
+    // Done doesn't flash the old layout for a beat.
+    val savedLayout = remember(state.settings.homeLayout) { state.settings.homeLayout.normalized() }
+    var localLayout by remember { mutableStateOf<HomeLayout?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    val layout = localLayout ?: savedLayout
+    LaunchedEffect(savedLayout) { if (!editing) localLayout = null }
+
+    fun edit(transform: (HomeLayout) -> HomeLayout) {
+        localLayout = transform(localLayout ?: savedLayout).normalized()
+    }
+    fun finishEditing() {
+        localLayout?.let { viewModel.saveHomeLayout(it) }
+        editing = false
+    }
+    val currentLocal by rememberUpdatedState(localLayout)
+    val currentlyEditing by rememberUpdatedState(editing)
+    DisposableEffect(Unit) {
+        onDispose { if (currentlyEditing) currentLocal?.let { viewModel.saveHomeLayout(it) } }
+    }
+
+    var rowWidthPx by remember { mutableStateOf(1f) }
+    val leftCards = layout.visible(0)
+    val rightCards = layout.visible(1)
+
+    val cardContent: @Composable (String) -> Unit = { id ->
+        when (id) {
+            HomeCardIds.CLOCK -> ClockCard(state, now)
+            HomeCardIds.STATUS -> StatusCard(state)
+            HomeCardIds.NOW -> NowCard(state, viewModel)
+            HomeCardIds.MODES -> ModesCard(
+                onSchool = { viewModel.setMode(SofaMode.SCHOOL); onOpenSchool() },
+                onTv = { viewModel.setMode(SofaMode.TV); onOpenTv() },
+                onCoding = { viewModel.setMode(SofaMode.CODING); onOpenCoding() },
+            )
+            HomeCardIds.QUICK -> QuickCard(
+                viewModel = viewModel,
+                onOpenSettings = onOpenSettings,
+                onEditLayout = { editing = true },
+                onWifi = { if (state.settings.wifiSsid.isBlank()) onOpenSettings() else showWifiQr = true },
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // Long-press on any non-interactive spot enters edit mode
+            // (buttons/sliders consume their own presses first).
+            .pointerInput(editing) {
+                if (!editing) detectTapGestures(onLongPress = { editing = true })
+            },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(Dimens.screenPadding),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+                .padding(Dimens.screenPadding)
+                .onSizeChanged { rowWidthPx = it.width.toFloat() },
         ) {
-            // Left: clock/date/weather + status + current activity
-            Column(
-                modifier = Modifier
-                    .width(230.dp)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
-            ) {
-                SofaCard(modifier = Modifier.fillMaxWidth()) {
-                    val clockFmt = if (state.settings.clockFormat == "H24") "HH:mm" else "h:mm a"
+            val bothColumns = leftCards.isNotEmpty() && rightCards.isNotEmpty()
+            if (leftCards.isNotEmpty()) {
+                HomeColumn(
+                    cards = leftCards,
+                    editing = editing,
+                    modifier = Modifier.weight(if (bothColumns) layout.leftFraction else 1f).fillMaxHeight(),
+                    onEdit = ::edit,
+                    cardContent = cardContent,
+                )
+            }
+            if (bothColumns) {
+                ResizeHandle(
+                    vertical = true,
+                    editing = editing,
+                    onDrag = { dx -> edit { it.withLeftFraction(it.leftFraction + dx / rowWidthPx) } },
+                )
+            }
+            if (rightCards.isNotEmpty()) {
+                HomeColumn(
+                    cards = rightCards,
+                    editing = editing,
+                    modifier = Modifier.weight(if (bothColumns) 1f - layout.leftFraction else 1f).fillMaxHeight(),
+                    onEdit = ::edit,
+                    cardContent = cardContent,
+                )
+            }
+            if (leftCards.isEmpty() && rightCards.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     Text(
-                        SimpleDateFormat(clockFmt, Locale.getDefault()).format(now),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        "Everything's hidden - long-press to bring cards back",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+
+        if (editing) {
+            EditBar(
+                hidden = layout.hiddenCards,
+                onShow = { id -> edit { it.show(id) } },
+                onReset = { localLayout = HomeLayout() },
+                onDone = ::finishEditing,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+            )
+        }
+
+        automationBanner?.let { message ->
+            AutomationBanner(message, modifier = Modifier.align(Alignment.TopCenter).padding(top = Dimens.gapMedium))
+        }
+
+        if (showWifiQr) {
+            WifiQrOverlay(
+                ssid = state.settings.wifiSsid,
+                password = state.settings.wifiPassword,
+                onDismiss = { showWifiQr = false },
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Layout scaffolding
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun HomeColumn(
+    cards: List<HomeCardConfig>,
+    editing: Boolean,
+    modifier: Modifier,
+    onEdit: ((HomeLayout) -> HomeLayout) -> Unit,
+    cardContent: @Composable (String) -> Unit,
+) {
+    var heightPx by remember { mutableStateOf(1f) }
+    Column(modifier.onSizeChanged { heightPx = it.height.toFloat() }) {
+        cards.forEachIndexed { index, card ->
+            if (index > 0) {
+                val above = cards[index - 1].id
+                ResizeHandle(
+                    vertical = false,
+                    editing = editing,
+                    onDrag = { dy -> onEdit { it.resizeBoundary(above, card.id, dy / heightPx) } },
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(card.weight)) {
+                cardContent(card.id)
+                if (editing) {
+                    EditOverlay(
+                        label = HomeCardIds.LABELS[card.id].orEmpty(),
+                        canMoveUp = index > 0,
+                        canMoveDown = index < cards.lastIndex,
+                        onMoveUp = { onEdit { it.moveUp(card.id) } },
+                        onMoveDown = { onEdit { it.moveDown(card.id) } },
+                        onSwitchColumn = { onEdit { it.moveToOtherColumn(card.id) } },
+                        onHide = { onEdit { it.hide(card.id) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The gap between two cards / columns. Ordinary 8dp spacing normally; in edit
+ * mode it widens and becomes a draggable split-pane divider.
+ */
+@Composable
+private fun ResizeHandle(vertical: Boolean, editing: Boolean, onDrag: (Float) -> Unit) {
+    val thickness = if (editing) 22.dp else Dimens.gapMedium
+    if (!editing) {
+        Spacer(if (vertical) Modifier.width(thickness).fillMaxHeight() else Modifier.height(thickness).fillMaxWidth())
+        return
+    }
+    val dragState = rememberDraggableState { delta -> onDrag(delta) }
+    val orientation = if (vertical) Orientation.Horizontal else Orientation.Vertical
+    Box(
+        modifier = (if (vertical) Modifier.width(thickness).fillMaxHeight() else Modifier.height(thickness).fillMaxWidth())
+            .draggable(dragState, orientation),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .then(if (vertical) Modifier.width(4.dp).height(40.dp) else Modifier.height(4.dp).width(40.dp))
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.EditOverlay(
+    label: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onSwitchColumn: () -> Unit,
+    onHide: () -> Unit,
+) {
+    val shape = RoundedCornerShape(Dimens.cardCorner)
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .clip(shape)
+            .border(1.5.dp, MaterialTheme.colorScheme.primary, shape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+            // Swallow taps so the card underneath doesn't act while editing.
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 6.dp, top = 4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        Row(
+            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (canMoveUp) EditIcon(Icons.Filled.KeyboardArrowUp, "Move up", onMoveUp)
+            if (canMoveDown) EditIcon(Icons.Filled.KeyboardArrowDown, "Move down", onMoveDown)
+            EditIcon(Icons.Filled.SwapHoriz, "Move to the other column", onSwitchColumn)
+            EditIcon(Icons.Filled.Close, "Hide", onHide)
+        }
+    }
+}
+
+@Composable
+private fun EditIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun EditBar(
+    hidden: List<HomeCardConfig>,
+    onShow: (String) -> Unit,
+    onReset: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SofaCard(modifier = modifier.padding(horizontal = Dimens.gapLarge), padding = androidx.compose.foundation.layout.PaddingValues(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            hidden.forEach { card ->
+                OutlinedButton(onClick = { onShow(card.id) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    Text("+ ${HomeCardIds.LABELS[card.id].orEmpty()}", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            OutlinedButton(onClick = onReset, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                Text("Reset", style = MaterialTheme.typography.labelMedium)
+            }
+            Button(onClick = onDone, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                Text("Done", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Cards. Each one fills whatever box the layout gives it and decides what to
+// show from the room it actually has (BoxWithConstraints), rather than
+// assuming the default size - a card resized small degrades to its essentials
+// and one resized large grows extras (forecast, more sliders, album art).
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun ClockCard(state: HomeUiState, now: Date) {
+    SofaCard(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val h = maxHeight
+            val w = maxWidth
+            val clockFmt = if (state.settings.clockFormat == "H24") "HH:mm" else "h:mm a"
+            Column {
+                val timeStyle = when {
+                    w < 190.dp -> MaterialTheme.typography.headlineLarge
+                    w > 380.dp && h > 150.dp -> MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp, lineHeight = 88.sp)
+                    else -> MaterialTheme.typography.displayLarge
+                }
+                Text(
+                    SimpleDateFormat(clockFmt, Locale.getDefault()).format(now),
+                    style = timeStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (h >= 86.dp) {
                     Text(
                         SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (h >= 112.dp) {
                     Spacer(Modifier.height(Dimens.gapSmall))
                     val weather = state.weather
                     if (weather != null) {
@@ -157,9 +468,11 @@ fun HomeScreen(
                                 "$temp · ${weatherCodeLabel(weather.conditionCode)}",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (state.forecast.isNotEmpty()) {
+                        if (h >= 132.dp && state.forecast.isNotEmpty()) {
                             Spacer(Modifier.height(6.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(state.forecast, key = { it.hour }) { hourly ->
@@ -177,8 +490,18 @@ fun HomeScreen(
                         Text("Weather unavailable", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+        }
+    }
+}
 
-                SofaCard(modifier = Modifier.fillMaxWidth()) {
+@Composable
+private fun StatusCard(state: HomeUiState) {
+    SofaCard(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Rows in priority order; as many as fit are shown (~22dp each).
+            val rows = buildList<@Composable () -> Unit> {
+                add {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(
                             if (state.network.online) Icons.Filled.Wifi else Icons.Filled.WifiOff,
@@ -192,13 +515,11 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    SofaDivider()
-                    Spacer(Modifier.height(6.dp))
+                }
+                add {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BatteryIcon(percent = state.batteryPercent, charging = state.charging)
-                        // Mode shares this line (was its own row) - the Laptop
-                        // status row below needed the vertical space.
+                        // Mode shares this line - the Laptop row below needed the vertical space.
                         Text(
                             "${state.batteryPercent}%" + (if (state.charging) " · charging" else "") +
                                 " · ${state.mode.name.lowercase().replaceFirstChar { it.uppercase() }} mode",
@@ -206,116 +527,231 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    state.activeRoku?.let {
-                        Spacer(Modifier.height(6.dp))
-                        StatusRow("Roku: ${it.displayName}", if (state.mode == SofaMode.TV) ConnState.CONNECTED else ConnState.OFFLINE)
-                    }
-                    state.laptop?.let { laptop ->
-                        Spacer(Modifier.height(6.dp))
+                }
+                state.activeRoku?.let {
+                    add { StatusRow("Roku: ${it.displayName}", if (state.mode == SofaMode.TV) ConnState.CONNECTED else ConnState.OFFLINE) }
+                }
+                state.laptop?.let { laptop ->
+                    add {
                         val detail = laptop.status?.takeIf { laptop.online }?.let {
                             " · " + if (it.muted) "muted" else "vol ${it.volumePercent}%"
                         }.orEmpty()
-                        StatusRow(
-                            "Laptop" + detail,
-                            if (laptop.online) ConnState.CONNECTED else ConnState.OFFLINE,
+                        StatusRow("Laptop" + detail, if (laptop.online) ConnState.CONNECTED else ConnState.OFFLINE)
+                    }
+                }
+            }
+            val fit = ((maxHeight + 6.dp) / 22.dp).toInt().coerceIn(1, rows.size)
+            val withDivider = maxHeight >= (rows.size * 22).dp + 12.dp
+            Column {
+                rows.take(fit).forEachIndexed { index, row ->
+                    if (index > 0) Spacer(Modifier.height(6.dp))
+                    row()
+                    if (index == 0 && withDivider && fit > 1) {
+                        Spacer(Modifier.height(6.dp))
+                        SofaDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowCard(state: HomeUiState, viewModel: HomeViewModel) {
+    SofaCard(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val h = maxHeight
+            val w = maxWidth
+            val nowPlaying = state.nowPlaying
+            val timerRunning = state.timer.runState == TimerRunState.RUNNING
+            if (nowPlaying != null && !timerRunning) {
+                when {
+                    // Big enough for cover art: tall, or wide with some height.
+                    h >= 150.dp || (w >= 300.dp && h >= 110.dp) -> ExpandedMusic(nowPlaying, w, h, viewModel)
+                    h >= 64.dp -> Column {
+                        if (h >= 84.dp) {
+                            Text("Now", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(Dimens.gapSmall))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+                            IconBadge(Icons.Filled.MusicNote, size = 34.dp)
+                            TrackText(nowPlaying, titleStyle = MaterialTheme.typography.bodyMedium)
+                        }
+                        Spacer(Modifier.height(Dimens.gapSmall))
+                        TransportRow(nowPlaying, viewModel, size = 36.dp)
+                    }
+                    else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+                        Box(Modifier.weight(1f)) { TrackText(nowPlaying, titleStyle = MaterialTheme.typography.bodyMedium) }
+                        RemoteButton(
+                            if (nowPlaying.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            if (nowPlaying.isPlaying) "Pause" else "Play",
+                            size = 36.dp,
+                            filled = true,
+                            onClick = { viewModel.playPauseTrack() },
                         )
                     }
                 }
-
-                SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    Text("Now", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(Dimens.gapSmall))
-                    val nowPlaying = state.nowPlaying
-                    val (nowIcon, nowText) = when {
-                        state.timer.runState == TimerRunState.RUNNING -> Icons.Filled.Timer to "${state.timer.label} running"
-                        nowPlaying != null -> Icons.Filled.MusicNote to nowPlaying.title
-                        state.nextAssignmentName != null -> Icons.AutoMirrored.Filled.MenuBook to "Next: ${state.nextAssignmentName}"
-                        else -> Icons.Filled.TaskAlt to "Nothing active"
-                    }
-                    val showingMusic = nowPlaying != null && state.timer.runState != TimerRunState.RUNNING
-                    if (showingMusic && nowPlaying != null) {
-                        // Compact music layout: badge beside the text instead of
-                        // above it, so the transport buttons still fit under the
-                        // Roku/Laptop status rows on the Echo Show's short screen.
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
-                            IconBadge(nowIcon, size = 34.dp)
-                            Column {
-                                Text(
-                                    nowText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                )
-                                if (nowPlaying.artist.isNotBlank()) {
-                                    Text(
-                                        nowPlaying.artist,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+            } else {
+                val (nowIcon, nowText) = when {
+                    timerRunning -> Icons.Filled.Timer to "${state.timer.label} running"
+                    state.nextAssignmentName != null -> Icons.AutoMirrored.Filled.MenuBook to "Next: ${state.nextAssignmentName}"
+                    else -> Icons.Filled.TaskAlt to "Nothing active"
+                }
+                if (h >= 84.dp) {
+                    Column {
+                        Text("Now", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(Dimens.gapSmall))
-                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
-                            RemoteButton(Icons.Filled.SkipPrevious, "Previous track", size = 36.dp, onClick = { viewModel.previousTrack() })
-                            RemoteButton(
-                                if (nowPlaying.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                if (nowPlaying.isPlaying) "Pause" else "Play",
-                                size = 36.dp,
-                                filled = true,
-                                onClick = { viewModel.playPauseTrack() },
-                            )
-                            RemoteButton(Icons.Filled.SkipNext, "Next track", size = 36.dp, onClick = { viewModel.nextTrack() })
-                        }
-                    } else {
                         IconBadge(nowIcon, size = 44.dp)
                         Spacer(Modifier.height(Dimens.gapSmall))
                         Text(nowText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium)) {
+                        IconBadge(nowIcon, size = 30.dp)
+                        Text(nowText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
+        }
+    }
+}
 
-            // Center: mode buttons
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+@Composable
+private fun TrackText(nowPlaying: NowPlaying, titleStyle: androidx.compose.ui.text.TextStyle) {
+    Column {
+        Text(nowPlaying.title, style = titleStyle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (nowPlaying.artist.isNotBlank()) {
+            Text(
+                nowPlaying.artist,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransportRow(nowPlaying: NowPlaying, viewModel: HomeViewModel, size: Dp) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapSmall)) {
+        RemoteButton(Icons.Filled.SkipPrevious, "Previous track", size = size, onClick = { viewModel.previousTrack() })
+        RemoteButton(
+            if (nowPlaying.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            if (nowPlaying.isPlaying) "Pause" else "Play",
+            size = size,
+            filled = true,
+            onClick = { viewModel.playPauseTrack() },
+        )
+        RemoteButton(Icons.Filled.SkipNext, "Next track", size = size, onClick = { viewModel.nextTrack() })
+    }
+}
+
+/** Album art layout - shown once the Now card has been made big enough. Falls back to a large music-note tile when the player exposes no cover. */
+@Composable
+private fun ExpandedMusic(nowPlaying: NowPlaying, w: Dp, h: Dp, viewModel: HomeViewModel) {
+    val art = remember(nowPlaying.art) { nowPlaying.art?.asImageBitmap() }
+    val artShape = RoundedCornerShape(10.dp)
+    @Composable
+    fun Art(side: Dp) {
+        if (art != null) {
+            Image(art, contentDescription = "Album art", contentScale = ContentScale.Crop, modifier = Modifier.size(side).clip(artShape))
+        } else {
+            Box(
+                Modifier.size(side).clip(artShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    BigActionButton(
-                        label = "School Mode",
-                        icon = Icons.AutoMirrored.Filled.MenuBook,
-                        modifier = Modifier.weight(1f),
-                        accent = MaterialTheme.colorScheme.primaryContainer,
-                        onAccent = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onClick = { viewModel.setMode(SofaMode.SCHOOL); onOpenSchool() },
-                    )
-                    BigActionButton(
-                        label = "TV Mode",
-                        icon = Icons.Filled.Tv,
-                        modifier = Modifier.weight(1f),
-                        accent = MaterialTheme.colorScheme.tertiaryContainer,
-                        onAccent = MaterialTheme.colorScheme.onTertiaryContainer,
-                        onClick = { viewModel.setMode(SofaMode.TV); onOpenTv() },
-                    )
-                    BigActionButton(
-                        label = "Coding Mode",
-                        icon = Icons.Filled.Code,
-                        modifier = Modifier.weight(1f),
-                        accent = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        onAccent = MaterialTheme.colorScheme.primary,
-                        onClick = { viewModel.setMode(SofaMode.CODING); onOpenCoding() },
-                    )
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(side * 0.4f))
+            }
+        }
+    }
+    if (w >= 280.dp) {
+        val side = min(h, w * 0.45f).coerceAtMost(280.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapLarge)) {
+            Art(side)
+            Column(Modifier.weight(1f).height(side), verticalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text(nowPlaying.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (nowPlaying.artist.isNotBlank()) {
+                        Text(nowPlaying.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
+                TransportRow(nowPlaying, viewModel, size = 40.dp)
+            }
+        }
+    } else {
+        // Narrow column: cover on top, text and transport underneath.
+        val side = min(w, h - 88.dp).coerceIn(44.dp, 260.dp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Art(side)
+            Spacer(Modifier.height(Dimens.gapSmall))
+            Text(nowPlaying.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (nowPlaying.artist.isNotBlank()) {
+                Text(nowPlaying.artist, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(Dimens.gapSmall))
+            TransportRow(nowPlaying, viewModel, size = 34.dp)
+        }
+    }
+}
 
-                SofaCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
+@Composable
+private fun ModesCard(onSchool: () -> Unit, onTv: () -> Unit, onCoding: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val showIcon = maxHeight >= 56.dp
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium), modifier = Modifier.fillMaxSize()) {
+            BigActionButton(
+                label = "School Mode",
+                icon = Icons.AutoMirrored.Filled.MenuBook,
+                modifier = Modifier.weight(1f),
+                accent = MaterialTheme.colorScheme.primaryContainer,
+                onAccent = MaterialTheme.colorScheme.onPrimaryContainer,
+                fillHeight = true,
+                showIcon = showIcon,
+                onClick = onSchool,
+            )
+            BigActionButton(
+                label = "TV Mode",
+                icon = Icons.Filled.Tv,
+                modifier = Modifier.weight(1f),
+                accent = MaterialTheme.colorScheme.tertiaryContainer,
+                onAccent = MaterialTheme.colorScheme.onTertiaryContainer,
+                fillHeight = true,
+                showIcon = showIcon,
+                onClick = onTv,
+            )
+            BigActionButton(
+                label = "Coding Mode",
+                icon = Icons.Filled.Code,
+                modifier = Modifier.weight(1f),
+                accent = MaterialTheme.colorScheme.surfaceContainerHighest,
+                onAccent = MaterialTheme.colorScheme.primary,
+                fillHeight = true,
+                showIcon = showIcon,
+                onClick = onCoding,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickCard(
+    viewModel: HomeViewModel,
+    onOpenSettings: () -> Unit,
+    onEditLayout: () -> Unit,
+    onWifi: () -> Unit,
+) {
+    SofaCard(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val h = maxHeight
+            // Priority when short: the button row, then brightness, then
+            // volume, then the title (~70dp / 52dp / 52dp / 30dp).
+            Column {
+                if (h >= 235.dp) {
                     Text("Quick Controls", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(Dimens.gapMedium))
+                }
+                if (h >= 135.dp) {
                     QuickSliderRow(
                         icon = Icons.Filled.BrightnessMedium,
                         label = "Brightness",
@@ -323,6 +759,8 @@ fun HomeScreen(
                         onChange = { viewModel.setBrightness(it) },
                     )
                     Spacer(Modifier.height(Dimens.gapSmall))
+                }
+                if (h >= 195.dp) {
                     QuickSliderRow(
                         icon = Icons.AutoMirrored.Filled.VolumeUp,
                         label = "Volume",
@@ -330,49 +768,26 @@ fun HomeScreen(
                         onChange = { viewModel.setVolume(it) },
                     )
                     Spacer(Modifier.height(Dimens.gapMedium))
+                }
+                if (h >= 160.dp) {
                     SofaDivider()
                     Spacer(Modifier.height(Dimens.gapMedium))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
-                    ) {
-                        QuickIconButton(
-                            icon = if (viewModel.isMuted()) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            label = "Mute",
-                            onClick = { viewModel.toggleMute() },
-                        )
-                        QuickIconButton(
-                            icon = Icons.Filled.NightlightRound,
-                            label = "Night",
-                            onClick = { viewModel.toggleNightMode() },
-                        )
-                        QuickIconButton(
-                            icon = Icons.Filled.Settings,
-                            label = "Settings",
-                            onClick = onOpenSettings,
-                        )
-                        QuickIconButton(
-                            icon = Icons.Filled.QrCode,
-                            label = "Wifi",
-                            onClick = {
-                                if (state.settings.wifiSsid.isBlank()) onOpenSettings() else showWifiQr = true
-                            },
-                        )
-                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.gapMedium),
+                ) {
+                    QuickIconButton(
+                        icon = if (viewModel.isMuted()) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        label = "Mute",
+                        onClick = { viewModel.toggleMute() },
+                    )
+                    QuickIconButton(icon = Icons.Filled.NightlightRound, label = "Night", onClick = { viewModel.toggleNightMode() })
+                    QuickIconButton(icon = Icons.Filled.Settings, label = "Settings", onClick = onOpenSettings)
+                    QuickIconButton(icon = Icons.Filled.QrCode, label = "Wifi", onClick = onWifi)
+                    QuickIconButton(icon = Icons.Filled.Dashboard, label = "Layout", onClick = onEditLayout)
                 }
             }
-        }
-
-        automationBanner?.let { message ->
-            AutomationBanner(message, modifier = Modifier.align(Alignment.TopCenter).padding(top = Dimens.gapMedium))
-        }
-
-        if (showWifiQr) {
-            WifiQrOverlay(
-                ssid = state.settings.wifiSsid,
-                password = state.settings.wifiPassword,
-                onDismiss = { showWifiQr = false },
-            )
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -111,13 +112,17 @@ fun BigActionButton(
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
     onAccent: Color = MaterialTheme.colorScheme.onPrimary,
+    /** Fill whatever height the parent gives instead of the fixed mode-button height (Home's resizable Modes card). */
+    fillHeight: Boolean = false,
+    /** Drop the icon badge when the button is too short to fit it and the label. */
+    showIcon: Boolean = true,
     onClick: () -> Unit,
 ) {
     val (interactionSource, scale) = rememberPressScale()
     val shape = RoundedCornerShape(Dimens.cardCorner)
     Column(
         modifier = modifier
-            .height(Dimens.bigModeButtonHeight)
+            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier.height(Dimens.bigModeButtonHeight))
             .scale(scale)
             // clip(), not just background(shape): Compose doesn't clip
             // children to a parent's bounds by default, so if icon+label
@@ -133,8 +138,10 @@ fun BigActionButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        IconBadge(icon, containerColor = accent, contentColor = onAccent, size = 26.dp)
-        Spacer(Modifier.height(2.dp))
+        if (showIcon) {
+            IconBadge(icon, containerColor = accent, contentColor = onAccent, size = 26.dp)
+            Spacer(Modifier.height(2.dp))
+        }
         Text(
             label,
             style = MaterialTheme.typography.titleSmall,
